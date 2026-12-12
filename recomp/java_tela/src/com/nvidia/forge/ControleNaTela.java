@@ -132,7 +132,7 @@ public class ControleNaTela extends View {
         @Override public void run() {
             if (!editando && dynamicEnabled && hudLibOk && getVisibility() == VISIBLE) {
                 int m = MODE_EXPLORE;
-                try { m = nativeGetHudMode(); hudDebug = nativeGetHudDebug(); } catch (Throwable ignored) { }
+                try { m = nativeGetHudMode();  } catch (Throwable ignored) { }
                 if (m < 0 || m > MODE_CUTSCENE) m = MODE_EXPLORE;
                 if (m != hudMode) {
                     if (m == MODE_CODEC || m == MODE_CUTSCENE) rbToggle = false;
@@ -541,7 +541,7 @@ public class ControleNaTela extends View {
             }
         }
         if (editando) molduras(c);
-        else if (dynamicEnabled && hudDebug != null && !hudDebug.isEmpty()) {
+        else if (false && dynamicEnabled && hudDebug != null && !hudDebug.isEmpty()) {
             pm.setStyle(Paint.Style.FILL);
             pm.setTextSize(dp(10f));
             pm.setTextAlign(Paint.Align.CENTER);
