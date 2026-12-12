@@ -101,6 +101,7 @@ public class ControleNaTela extends View {
                 if (m != hudMode) {
                     hudMode = m;
                     liberaOcultos();
+                    aplicar();
                     invalidate();
                 }
             }
@@ -170,62 +171,70 @@ public class ControleNaTela extends View {
             case MODE_CUTSCENE:
                 return "START".equals(nome);
             case MODE_CODEC:
-                return "DPAD".equals(nome) || "ANALOG_E".equals(nome)
+                return "DPAD".equals(nome)
                         || "A".equals(nome) || "B".equals(nome) || "Y".equals(nome)
-                        || "LB".equals(nome) || "RB".equals(nome)
+                        || "LT".equals(nome) || "RT".equals(nome)
                         || "START".equals(nome) || "BACK".equals(nome);
             case MODE_WALL:
                 return "ANALOG_E".equals(nome)
-                        || "A".equals(nome) || "B".equals(nome) || "Y".equals(nome)
-                        || "LB".equals(nome) || "RB".equals(nome) || "START".equals(nome);
+                        || "A".equals(nome) || "B".equals(nome) || "X".equals(nome) || "Y".equals(nome)
+                        || "LT".equals(nome) || "RT".equals(nome) || "RB".equals(nome)
+                        || "START".equals(nome) || "BACK".equals(nome);
             case MODE_AIM:
-                return !"DPAD".equals(nome) && !"B".equals(nome) && !"BACK".equals(nome);
+                return "ANALOG_E".equals(nome) || "ANALOG_D".equals(nome)
+                        || "A".equals(nome) || "B".equals(nome) || "X".equals(nome)
+                        || "L3".equals(nome) || "RB".equals(nome) || "LB".equals(nome)
+                        || "LT".equals(nome) || "RT".equals(nome)
+                        || "START".equals(nome) || "BACK".equals(nome);
             case MODE_EXPLORE:
             default:
-                return !"DPAD".equals(nome);
+                return "ANALOG_E".equals(nome) || "ANALOG_D".equals(nome)
+                        || "A".equals(nome) || "B".equals(nome) || "X".equals(nome) || "Y".equals(nome)
+                        || "RB".equals(nome) || "LB".equals(nome)
+                        || "LT".equals(nome) || "RT".equals(nome)
+                        || "START".equals(nome) || "BACK".equals(nome);
         }
     }
 
-    private Bitmap iconePara(Area a, boolean apertado) {
-        String key = null;
-        switch (a.nome) {
+    private String iconKey(String nome) {
+        switch (nome) {
             case "A":
-                if (hudMode == MODE_CODEC) key = "mgs_a_ok";
-                else if (hudMode == MODE_WALL) key = "mgs_x_drop";
-                else key = "mgs_x_crouch";
-                break;
+                if (hudMode == MODE_CODEC) return "mgs_a_ok";
+                if (hudMode == MODE_WALL) return "mgs_x_drop";
+                if (hudMode == MODE_AIM) return "mgs_x_stand";
+                return "mgs_x_crouch";
             case "B":
-                if (hudMode == MODE_CODEC) key = "mgs_b_back";
-                else if (hudMode == MODE_WALL) key = "mgs_b_knock";
-                else key = "mgs_b_cqc";
-                break;
+                if (hudMode == MODE_CODEC) return "mgs_b_back";
+                if (hudMode == MODE_WALL) return "mgs_b_knock";
+                return "mgs_b_cqc";
             case "X":
-                key = "mgs_a_fire";
-                break;
+                return (hudMode == MODE_EXPLORE) ? "mgs_a_grab" : "mgs_a_fire";
             case "Y":
-                if (hudMode == MODE_CODEC) key = "mgs_y_skip_call";
-                else if (hudMode == MODE_WALL) key = "mgs_y_climb";
-                else key = "mgs_y_action";
-                break;
-            case "LB":
-                key = (hudMode == MODE_AIM || hudMode == MODE_WALL) ? "mgs_l_peek" : "mgs_l_item";
-                break;
-            case "RB":
-                key = (hudMode == MODE_AIM || hudMode == MODE_WALL) ? "mgs_r_peek" : "mgs_r_wep";
-                break;
+                if (hudMode == MODE_CODEC) return "mgs_y_skip_call";
+                if (hudMode == MODE_WALL) return "mgs_y_climb";
+                return "mgs_y_action";
             case "LT":
-                key = "mgs_r_zoom";
-                break;
+                return (hudMode == MODE_WALL) ? "mgs_l_peek" : "mgs_l_item";
             case "RT":
-                key = "mgs_z_fps";
-                break;
+                return (hudMode == MODE_WALL) ? "mgs_r_peek" : "mgs_r_wep";
+            case "RB":
+                return (hudMode == MODE_AIM) ? "mgs_z_exit" : "mgs_z_fps";
+            case "LB":
+                return (hudMode == MODE_AIM) ? "mgs_r_zoom" : null;
+            case "L3":
+                return "mgs_y_lower";
+            case "R3":
+                return (hudMode == MODE_AIM) ? "mgs_r_zoom" : null;
             case "START":
-                key = (hudMode == MODE_CUTSCENE) ? "mgs_skip" : "mgs_pause";
-                break;
+                return (hudMode == MODE_CUTSCENE) ? "mgs_skip" : "mgs_pause";
             case "BACK":
-                key = "mgs_codec";
-                break;
+                return "mgs_codec";
         }
+        return null;
+    }
+
+    private Bitmap iconePara(Area a, boolean apertado) {
+        String key = iconKey(a.nome);
         if (key != null) {
             Bitmap b = bm(apertado ? key + "_pressed" : key);
             if (b != null) return b;
@@ -317,8 +326,93 @@ public class ControleNaTela extends View {
         opacidade = pr.getInt("ctl_opacidade", OPACIDADE_PADRAO);
     }
 
+    private void setNorm(String n, float ncx, float ncy, float sizeH) {
+        Personal pp = personal.get(n);
+        float e = (pp == null ? 1f : pp.escala) * escalaGeral;
+        float h = alt * sizeH * e;
+        float w = h;
+        if (!"DPAD".equals(n) && !"ANALOG_E".equals(n) && !"ANALOG_D".equals(n)) {
+            String key = iconKey(n);
+            Bitmap b = key != null ? bm(key) : null;
+            if (b == null) {
+                for (Area a : areas) if (a.nome.equals(n)) { b = a.fallback; break; }
+            }
+            if (b != null && b.getHeight() > 0) {
+                w = h * ((float) b.getWidth() / (float) b.getHeight());
+            }
+        }
+        float cx = larg * ncx;
+        float cy = alt * ncy;
+        cx = Math.max(w / 2, Math.min(Math.max(w / 2, larg - w / 2), cx));
+        cy = Math.max(h / 2, Math.min(Math.max(h / 2, alt - h / 2), cy));
+        caixa(n).set(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2);
+    }
+
+    private void aplicarDynamic() {
+        switch (hudMode) {
+            case MODE_CUTSCENE:
+                setNorm("START", 0.915f, 0.81f, 0.19f);
+                return;
+            case MODE_CODEC:
+                setNorm("DPAD", 0.16f, 0.72f, 0.28f);
+                setNorm("A", 0.84f, 0.73f, 0.155f);
+                setNorm("B", 0.71f, 0.77f, 0.14f);
+                setNorm("Y", 0.84f, 0.54f, 0.14f);
+                setNorm("LT", 0.10f, 0.22f, 0.105f);
+                setNorm("RT", 0.90f, 0.22f, 0.105f);
+                setNorm("BACK", 0.42f, 0.91f, 0.105f);
+                setNorm("START", 0.58f, 0.91f, 0.105f);
+                return;
+            case MODE_WALL:
+                setNorm("ANALOG_E", 0.15f, 0.72f, 0.26f);
+                setNorm("Y", 0.83f, 0.54f, 0.145f);
+                setNorm("A", 0.83f, 0.76f, 0.145f);
+                setNorm("B", 0.71f, 0.66f, 0.13f);
+                setNorm("X", 0.93f, 0.65f, 0.145f);
+                setNorm("RB", 0.71f, 0.48f, 0.125f);
+                setNorm("LT", 0.10f, 0.22f, 0.105f);
+                setNorm("RT", 0.90f, 0.22f, 0.105f);
+                setNorm("BACK", 0.42f, 0.91f, 0.105f);
+                setNorm("START", 0.58f, 0.91f, 0.105f);
+                return;
+            case MODE_AIM:
+                setNorm("ANALOG_E", 0.15f, 0.72f, 0.26f);
+                setNorm("ANALOG_D", 0.56f, 0.72f, 0.20f);
+                setNorm("X", 0.83f, 0.72f, 0.175f);
+                setNorm("B", 0.70f, 0.78f, 0.13f);
+                setNorm("L3", 0.83f, 0.48f, 0.135f);
+                setNorm("RB", 0.71f, 0.53f, 0.125f);
+                setNorm("A", 0.92f, 0.39f, 0.135f);
+                setNorm("LT", 0.10f, 0.22f, 0.105f);
+                setNorm("RT", 0.90f, 0.22f, 0.105f);
+                setNorm("LB", 0.10f, 0.36f, 0.105f);
+                setNorm("BACK", 0.42f, 0.91f, 0.105f);
+                setNorm("START", 0.58f, 0.91f, 0.105f);
+                return;
+            case MODE_EXPLORE:
+            default:
+                setNorm("ANALOG_E", 0.15f, 0.72f, 0.26f);
+                setNorm("ANALOG_D", 0.56f, 0.72f, 0.20f);
+                setNorm("X", 0.82f, 0.74f, 0.145f);
+                setNorm("B", 0.71f, 0.79f, 0.135f);
+                setNorm("A", 0.92f, 0.59f, 0.135f);
+                setNorm("Y", 0.82f, 0.50f, 0.135f);
+                setNorm("RB", 0.71f, 0.56f, 0.125f);
+                setNorm("LT", 0.10f, 0.22f, 0.105f);
+                setNorm("RT", 0.90f, 0.22f, 0.105f);
+                setNorm("LB", 0.10f, 0.36f, 0.105f);
+                setNorm("BACK", 0.42f, 0.91f, 0.105f);
+                setNorm("START", 0.58f, 0.91f, 0.105f);
+                return;
+        }
+    }
+
     private void aplicar() {
         if (larg <= 0f) return;
+        if (!editando && dynamicEnabled) {
+            aplicarDynamic();
+            return;
+        }
         for (String n : NOMES) {
             RectF d = padrao.get(n);
             if (d == null) continue;
@@ -341,12 +435,12 @@ public class ControleNaTela extends View {
     private void posicionar(float L, float A) {
         float m = dp(16f);
         float analog = dp(76f), cruz = dp(70f), botao = dp(42f);
-        float ombroL = dp(70f), ombroA = dp(30f), gatL = dp(44f), gatA = dp(52f), menu = dp(34f), clique = dp(34f);
+        float ombroL = dp(70f), ombroA = dp(30f), gatL = dp(46f), gatA = dp(46f), menu = dp(34f), clique = dp(34f);
 
-        pos("LT", m + dp(10f), m, gatL, gatA);
-        pos("LB", m, m + gatA + dp(6f), ombroL, ombroA);
-        pos("RT", L - m - gatL - dp(10f), m, gatL, gatA);
-        pos("RB", L - m - ombroL, m + gatA + dp(6f), ombroL, ombroA);
+        pos("RB", L - m - gatL - dp(10f), m, gatL, gatA);
+        pos("RT", L - m - ombroL, m + gatA + dp(6f), ombroL, ombroA);
+        pos("LB", m + dp(10f), m, gatL, gatA);
+        pos("LT", m, m + gatA + dp(6f), ombroL, ombroA);
 
         float baseE = A - m;
         caixaAnalogE.set(m, baseE - analog - cruz - dp(16f), m + analog, baseE - cruz - dp(16f));
