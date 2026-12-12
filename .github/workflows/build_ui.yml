@@ -1,4 +1,4 @@
-name: Build MGS2 Wrapper UI (classes2.dex)
+name: Build MGS2 Wrapper UI & HUD Native
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 jobs:
-  build-dex:
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repo
@@ -26,9 +26,15 @@ jobs:
           chmod +x recomp/java_tela/compilar.sh
           bash recomp/java_tela/compilar.sh
 
-      - name: Commit classes2.dex to repo
+      - name: Build libmgs2_hud.so
+        run: |
+          NDK=$(ls -d ${ANDROID_HOME}/ndk/* | sort -V | tail -1)
+          CLANG="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+          "$CLANG" -O2 -shared -fPIC recomp/java_tela/hud_native/mgs2_hud.c -o recomp/java_tela/libmgs2_hud.so
+
+      - name: Commit outputs to repo
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -f recomp/java_tela/classes2.dex
-          git diff --cached --quiet || (git commit -m "Build classes2.dex [skip ci]" && git push)
+          git add -f recomp/java_tela/classes2.dex recomp/java_tela/libmgs2_hud.so
+          git diff --cached --quiet || (git commit -m "Build classes2.dex + libmgs2_hud.so [skip ci]" && git push)
