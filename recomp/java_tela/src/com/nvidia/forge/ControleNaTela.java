@@ -120,6 +120,7 @@ public class ControleNaTela extends View {
     public AoSelecionar aoSelecionar;
 
     private int dedoDpad = -1, dedoAnalogE = -1, dedoAnalogD = -1;
+    private boolean rbToggle = false;
     private float analogEx, analogEy, analogDx, analogDy;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint pm = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -134,6 +135,7 @@ public class ControleNaTela extends View {
                 try { m = nativeGetHudMode(); hudDebug = nativeGetHudDebug(); } catch (Throwable ignored) { }
                 if (m < 0 || m > MODE_CUTSCENE) m = MODE_EXPLORE;
                 if (m != hudMode) {
+                    if (m == MODE_CODEC || m == MODE_CUTSCENE) rbToggle = false;
                     soltaTudoAtivo();
                     hudMode = m;
                     aplicar();
@@ -331,7 +333,24 @@ public class ControleNaTela extends View {
         dedoDpad = -1; dpadFace = 0;
         dedoAnalogE = -1; analogEx = 0f; analogEy = 0f;
         dedoAnalogD = -1; analogDx = 0f; analogDy = 0f;
-        ControleMGS2.solta();
+        if (!rbToggle) {
+            ControleMGS2.solta();
+        } else {
+            ControleMGS2.analogico(true, 0f, 0f);
+            ControleMGS2.analogico(false, 0f, 0f);
+            for (String k : metaMap.keySet()) {
+                if ("RB".equals(k)) continue;
+                BtnMeta m = metaMap.get(k);
+                if (m != null) {
+                    if (m.gatilhoEsquerdo != null) ControleMGS2.gatilho(m.gatilhoEsquerdo, 0f);
+                    else ControleMGS2.botao(m.bit, false);
+                }
+            }
+            ControleMGS2.botao(ControleMGS2.ESQUERDA, false);
+            ControleMGS2.botao(ControleMGS2.DIREITA, false);
+            ControleMGS2.botao(ControleMGS2.CIMA, false);
+            ControleMGS2.botao(ControleMGS2.BAIXO, false);
+        }
     }
 
     // ---- Editor API ----
@@ -519,7 +538,8 @@ public class ControleNaTela extends View {
             } else if ("ANALOG_D".equals(it.nome)) {
                 analogico(c, it.caixa, analogDx, analogDy, dedoAnalogD >= 0);
             } else {
-                desenhar(c, iconePara(it.nome, it.dedo >= 0), it.caixa, it.dedo >= 0);
+                boolean ativo = it.dedo >= 0 || ("RB".equals(it.nome) && rbToggle);
+                desenhar(c, iconePara(it.nome, ativo), it.caixa, ativo);
             }
         }
         if (editando) molduras(c);
@@ -678,6 +698,13 @@ public class ControleNaTela extends View {
             if ("DPAD".equals(it.nome)) { dedoDpad = dedo; cruzeta(it.caixa, x, y); toque(); return; }
             if ("ANALOG_E".equals(it.nome)) { dedoAnalogE = dedo; mover(dedo, x, y); return; }
             if ("ANALOG_D".equals(it.nome)) { dedoAnalogD = dedo; mover(dedo, x, y); return; }
+            if ("RB".equals(it.nome) && it.dedo < 0) {
+                rbToggle = !rbToggle;
+                it.dedo = dedo;
+                ControleMGS2.botao(ControleMGS2.RB, rbToggle);
+                toque();
+                return;
+            }
             if (it.dedo < 0) {
                 it.dedo = dedo;
                 BtnMeta m = metaMap.get(it.nome);
@@ -746,10 +773,12 @@ public class ControleNaTela extends View {
         for (LayoutItem it : currentList()) {
             if (it.dedo == dedo) {
                 it.dedo = -1;
-                BtnMeta m = metaMap.get(it.nome);
-                if (m != null) {
-                    if (m.gatilhoEsquerdo != null) ControleMGS2.gatilho(m.gatilhoEsquerdo, 0f);
-                    else ControleMGS2.botao(m.bit, false);
+                if (!"RB".equals(it.nome)) {
+                    BtnMeta m = metaMap.get(it.nome);
+                    if (m != null) {
+                        if (m.gatilhoEsquerdo != null) ControleMGS2.gatilho(m.gatilhoEsquerdo, 0f);
+                        else ControleMGS2.botao(m.bit, false);
+                    }
                 }
             }
         }

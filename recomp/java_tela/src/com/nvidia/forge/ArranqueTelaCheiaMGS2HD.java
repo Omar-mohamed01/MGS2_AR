@@ -185,6 +185,8 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
     }
 
     @Override
+    private static native boolean nativeDumpRam(String path);
+
     protected void onCreate(Bundle b) {
         registra(getApplication());
         super.onCreate(b);
@@ -192,6 +194,26 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
         telaCheia(this);
         dens = getResources().getDisplayMetrics().density;
         AjustesMGS2.gravaNativo(this);
+        android.content.BroadcastReceiver dumpRx = new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, android.content.Intent intent) {
+                final String tag = intent.getStringExtra("tag");
+                final String name = "dump_" + (tag != null && !tag.isEmpty() ? tag : "ram") + ".bin";
+                new Thread(new Runnable() {
+                    @Override public void run() {
+                        try { System.loadLibrary("mgs2_hud"); } catch (Throwable ignored) {}
+                        java.io.File dir = getExternalFilesDir(null);
+                        if (dir == null) return;
+                        String out = new java.io.File(dir, name).getAbsolutePath();
+                        boolean ok = false;
+                        try { ok = nativeDumpRam(out); } catch (Throwable ignored) {}
+                        LogArquivo.anexa("DUMP " + name + " -> " + ok + " (" + out + ")");
+                    }
+                }).start();
+            }
+        };
+        android.content.IntentFilter dumpFilter = new android.content.IntentFilter("com.nvidia.forge.DUMP_RAM");
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(dumpRx, dumpFilter, 2);
+        else registerReceiver(dumpRx, dumpFilter);
         montaMenu();
     }
 
