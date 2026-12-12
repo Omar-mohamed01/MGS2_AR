@@ -211,6 +211,7 @@ final class TelaAjustes {
                 try (InputStream is = a.getContentResolver().openInputStream(uri);
                      ZipInputStream zis = new ZipInputStream(is)) {
                     if (!ar.exists()) ar.mkdirs();
+                    File en = pastaEnBackup(a);
                     byte[] buf = new byte[32768];
                     ZipEntry ze;
                     String canonicalRoot = ar.getCanonicalPath() + File.separator;
@@ -219,7 +220,54 @@ final class TelaAjustes {
                         String name = ze.getName();
                         while (name.startsWith("/")) name = name.substring(1);
                         if (name.startsWith("files/")) name = name.substring(6);
-                        if (name.isEmpty()) continue;
+                        if (name.isEmpty() || "manifest.json".equals(name) || name.startsWith("font/")) continue;
+                        if (name.endsWith(".xpatch")) {
+                            String rel = name.substring(0, name.length() - 7);
+                            File out = new File(ar, rel);
+                            if (!out.getCanonicalPath().startsWith(canonicalRoot)) continue;
+                            File origLive = new File(files, rel);
+                            File origEn = (en != null) ? new File(en, rel) : null;
+                            File src = (origEn != null && origEn.exists()) ? origEn : origLive;
+                            if (!src.exists()) continue;
+                            java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+                            int r;
+                            while ((r = zis.read(buf)) > 0) baos.write(buf, 0, r);
+                            byte[] xp = baos.toByteArray();
+                            if (xp.length < 12 || xp[0] != 'M' || xp[1] != 'X' || xp[2] != 'P' || xp[3] != '1') continue;
+                            File parent = out.getParentFile();
+                            if (parent != null && !parent.exists()) {
+                                parent.mkdirs();
+                                parent.setReadable(true, false);
+                                parent.setExecutable(true, false);
+                            }
+                            try (java.io.FileInputStream fis = new java.io.FileInputStream(src);
+                                 FileOutputStream fos = new FileOutputStream(out)) {
+                                while ((r = fis.read(buf)) > 0) fos.write(buf, 0, r);
+                            }
+                            try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(out, "rw")) {
+                                int pos = 4;
+                                while (pos + 8 <= xp.length) {
+                                    int off = (xp[pos] & 0xFF) | ((xp[pos + 1] & 0xFF) << 8)
+                                            | ((xp[pos + 2] & 0xFF) << 16) | ((xp[pos + 3] & 0xFF) << 24);
+                                    int len = (xp[pos + 4] & 0xFF) | ((xp[pos + 5] & 0xFF) << 8)
+                                            | ((xp[pos + 6] & 0xFF) << 16) | ((xp[pos + 7] & 0xFF) << 24);
+                                    pos += 8;
+                                    if (off == -1 || len <= 0 || pos + len > xp.length) break;
+                                    long loff = off & 0xFFFFFFFFL;
+                                    byte[] cur = new byte[len];
+                                    raf.seek(loff);
+                                    raf.readFully(cur);
+                                    for (int k = 0; k < len; k++) cur[k] ^= xp[pos + k];
+                                    raf.seek(loff);
+                                    raf.write(cur);
+                                    pos += len;
+                                }
+                            }
+                            out.setReadable(true, false);
+                            out.setWritable(true, false);
+                            count++;
+                            continue;
+                        }
                         File out = new File(ar, name);
                         if (!out.getCanonicalPath().startsWith(canonicalRoot)) continue;
                         File parent = out.getParentFile();
