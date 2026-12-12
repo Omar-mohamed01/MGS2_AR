@@ -248,7 +248,6 @@ public class ControleNaTela extends View {
                 break;
             case MODE_AIM:
                 list.add(new LayoutItem("ANALOG_E", 0.15f, 0.72f, 0.26f));
-                list.add(new LayoutItem("ANALOG_D", 0.56f, 0.72f, 0.20f));
                 list.add(new LayoutItem("X", 0.83f, 0.72f, 0.175f));
                 list.add(new LayoutItem("B", 0.70f, 0.78f, 0.13f));
                 list.add(new LayoutItem("L3", 0.83f, 0.48f, 0.135f));
@@ -263,7 +262,6 @@ public class ControleNaTela extends View {
             case MODE_EXPLORE:
             default:
                 list.add(new LayoutItem("ANALOG_E", 0.15f, 0.72f, 0.26f));
-                list.add(new LayoutItem("ANALOG_D", 0.56f, 0.72f, 0.20f));
                 list.add(new LayoutItem("X", 0.82f, 0.74f, 0.145f));
                 list.add(new LayoutItem("B", 0.71f, 0.79f, 0.135f));
                 list.add(new LayoutItem("A", 0.92f, 0.59f, 0.135f));
@@ -271,9 +269,9 @@ public class ControleNaTela extends View {
                 list.add(new LayoutItem("RB", 0.71f, 0.56f, 0.125f));
                 list.add(new LayoutItem("LT", 0.10f, 0.22f, 0.105f));
                 list.add(new LayoutItem("RT", 0.90f, 0.22f, 0.105f));
-                list.add(new LayoutItem("LB", 0.10f, 0.36f, 0.105f));
                 list.add(new LayoutItem("BACK", 0.42f, 0.91f, 0.105f));
                 list.add(new LayoutItem("START", 0.58f, 0.91f, 0.105f));
+                list.add(new LayoutItem("L3", 0.9207f, 0.3732f, 0.135f));
                 break;
         }
         return list;
