@@ -114,45 +114,80 @@ final class TelaAjustes {
 
     // ---- Localization Mod
 
-    private static File pastaBp(Activity a) {
+    private static File pastaArPatch(Activity a) {
         File files = a.getExternalFilesDir(null);
-        return files == null ? null : new File(files, "_bp");
+        return files == null ? null : new File(files, "_ar_patch");
     }
 
-    private static File pastaBpDesativada(Activity a) {
+    private static File pastaEnBackup(Activity a) {
         File files = a.getExternalFilesDir(null);
-        return files == null ? null : new File(files, "_bp_disabled");
+        return files == null ? null : new File(files, "_en_backup");
+    }
+
+    private static void moveTree(File srcRoot, File src, File dstRoot, File liveRoot, File backupRoot) {
+        File[] list = src.listFiles();
+        if (list == null) return;
+        String base = srcRoot.getAbsolutePath();
+        for (File f : list) {
+            if (f.isDirectory()) {
+                moveTree(srcRoot, f, dstRoot, liveRoot, backupRoot);
+                f.delete();
+            } else {
+                String rel = f.getAbsolutePath().substring(base.length());
+                if (rel.startsWith("/")) rel = rel.substring(1);
+                if (backupRoot != null && liveRoot != null) {
+                    File liveFile = new File(liveRoot, rel);
+                    File bkFile = new File(backupRoot, rel);
+                    if (liveFile.exists() && !bkFile.exists()) {
+                        File bp = bkFile.getParentFile();
+                        if (bp != null) bp.mkdirs();
+                        liveFile.renameTo(bkFile);
+                    }
+                }
+                File dst = new File(dstRoot, rel);
+                File dp = dst.getParentFile();
+                if (dp != null) dp.mkdirs();
+                f.renameTo(dst);
+            }
+        }
+        src.delete();
     }
 
     static boolean temPatchAtivo(Activity a) {
-        File bp = pastaBp(a);
-        return bp != null && bp.isDirectory();
+        File en = pastaEnBackup(a);
+        return en != null && en.isDirectory();
     }
 
     static boolean temPatchDesativado(Activity a) {
-        File bpd = pastaBpDesativada(a);
-        return bpd != null && bpd.isDirectory();
+        File ar = pastaArPatch(a);
+        return !temPatchAtivo(a) && ar != null && ar.isDirectory();
     }
 
     static String textoLoc(Activity a) {
-        if (temPatchAtivo(a)) return "Arabic Patch: ACTIVE (_bp/ enabled)";
-        if (temPatchDesativado(a)) return "Arabic Patch: DISABLED (_bp_disabled/ — English active)";
-        return "Arabic Patch: Not installed in files/_bp/ yet";
+        if (temPatchAtivo(a)) return "Arabic Patch: ACTIVE (English backed up)";
+        if (temPatchDesativado(a)) return "Arabic Patch: DISABLED (English active)";
+        return "Arabic Patch: Not imported yet";
     }
 
     static boolean alternaPatch(Activity a, boolean ativar) {
-        File bp = pastaBp(a);
-        File bpd = pastaBpDesativada(a);
-        if (bp == null || bpd == null) return false;
+        File files = a.getExternalFilesDir(null);
+        File ar = pastaArPatch(a);
+        File en = pastaEnBackup(a);
+        if (files == null || ar == null || en == null) return false;
         if (ativar) {
-            if (bp.isDirectory()) return true;
-            if (bpd.isDirectory()) return bpd.renameTo(bp);
-            Toast.makeText(a, "No _bp_disabled folder found. Import mgs2_ar_patch.zip first.", Toast.LENGTH_LONG).show();
-            return false;
+            if (en.isDirectory() && !ar.isDirectory()) return true;
+            if (!ar.isDirectory()) {
+                Toast.makeText(a, "Import mgs2_ar_patch.zip first.", Toast.LENGTH_LONG).show();
+                return false;
+            }
+            en.mkdirs();
+            moveTree(ar, ar, files, files, en);
+            return true;
         } else {
-            if (bpd.isDirectory()) return true;
-            if (bp.isDirectory()) return bp.renameTo(bpd);
-            return false;
+            if (!en.isDirectory()) return ar.isDirectory();
+            ar.mkdirs();
+            moveTree(en, en, files, files, ar);
+            return true;
         }
     }
 
@@ -166,7 +201,8 @@ final class TelaAjustes {
 
     static void importaPatch(final Activity a, final Uri uri) {
         final File files = a.getExternalFilesDir(null);
-        if (files == null) return;
+        final File ar = pastaArPatch(a);
+        if (files == null || ar == null) return;
         Toast.makeText(a, "Importing localization patch...", Toast.LENGTH_SHORT).show();
         new Thread(new Runnable() {
             @Override public void run() {
@@ -174,20 +210,23 @@ final class TelaAjustes {
                 String err = null;
                 try (InputStream is = a.getContentResolver().openInputStream(uri);
                      ZipInputStream zis = new ZipInputStream(is)) {
+                    if (!ar.exists()) ar.mkdirs();
                     byte[] buf = new byte[32768];
                     ZipEntry ze;
-                    String canonicalRoot = files.getCanonicalPath() + File.separator;
+                    String canonicalRoot = ar.getCanonicalPath() + File.separator;
                     while ((ze = zis.getNextEntry()) != null) {
                         if (ze.isDirectory()) continue;
                         String name = ze.getName();
                         while (name.startsWith("/")) name = name.substring(1);
+                        if (name.startsWith("files/")) name = name.substring(6);
                         if (name.isEmpty()) continue;
-                        File out = new File(files, name);
+                        File out = new File(ar, name);
                         if (!out.getCanonicalPath().startsWith(canonicalRoot)) continue;
                         File parent = out.getParentFile();
                         if (parent != null && !parent.exists()) {
                             parent.mkdirs();
-                            if (parent != null) { parent.setReadable(true, false); parent.setExecutable(true, false); }
+                            parent.setReadable(true, false);
+                            parent.setExecutable(true, false);
                         }
                         try (FileOutputStream fos = new FileOutputStream(out)) {
                             int r;
@@ -197,6 +236,7 @@ final class TelaAjustes {
                         out.setWritable(true, false);
                         count++;
                     }
+                    if (count > 0) alternaPatch(a, true);
                 } catch (Exception e) {
                     err = e.getMessage();
                 }
@@ -207,7 +247,7 @@ final class TelaAjustes {
                         if (finalErr != null) {
                             Toast.makeText(a, "Patch import failed: " + finalErr, Toast.LENGTH_LONG).show();
                         } else {
-                            Toast.makeText(a, "Imported " + finalCount + " patch file(s)!", Toast.LENGTH_LONG).show();
+                            Toast.makeText(a, "Imported & enabled " + finalCount + " patch file(s)!", Toast.LENGTH_LONG).show();
                         }
                         if (statusLoc != null) {
                             statusLoc.setText(textoLoc(a));
