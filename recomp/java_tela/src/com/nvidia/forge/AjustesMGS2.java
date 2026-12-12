@@ -22,6 +22,7 @@ public final class AjustesMGS2 {
     /** limite de quadros: 30, 60 ou 0 (sem limite). O jogo foi feito para 60. */
     public static int fps(Context c) { return de(c).getInt("fps", 60); }
     public static String controles(Context c) { return de(c).getString("controles", CONTROLES_AUTO); }
+    public static boolean dynamicHud(Context c) { return de(c).getBoolean("dynamic_hud", true); }
     public static boolean vibrar(Context c) { return de(c).getBoolean("vibrar", true); }
     /** velocidade constante: a logica anda a 60 e quadros deixam de ser desenhados quando
      *  o aparelho nao acompanha ou o limite pede (runtime/pulo.c) */
@@ -57,7 +58,9 @@ public final class AjustesMGS2 {
             File d = c.getExternalFilesDir(null);
             if (d == null) return;
             String txt = "fps=" + fps(c) + "\nesticar=" + (esticar(c) ? 1 : 0)
-                    + "\nlsfg=" + lsfg(c) + "\nlsfg_fluxo=" + lsfgFluxo(c) + "\npulo=" + (pulo(c) ? 1 : 0) + "\n";
+                    + "\nlsfg=" + lsfg(c) + "\nlsfg_fluxo=" + lsfgFluxo(c)
+                    + "\npulo=" + (pulo(c) ? 1 : 0)
+                    + "\ndynamic_hud=" + (dynamicHud(c) ? 1 : 0) + "\n";
             FileOutputStream o = new FileOutputStream(new File(d, "mgs2_ajustes.txt"));
             o.write(txt.getBytes("UTF-8"));
             o.close();

@@ -1,11 +1,13 @@
 package com.nvidia.forge;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
+import android.net.Uri;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
@@ -17,35 +19,60 @@ import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 
 /**
- * Tela de ajustes, no visual do codec do MGS2: fundo escuro esverdeado, cartoes
- * com borda fina, destaque verde. Responsiva: conteudo centrado com largura
- * maxima, rolagem quando a altura nao cabe, e o seletor desce para baixo do texto
- * em telas estreitas. Barra de baixo (Voltar / Salvar) sempre visivel.
- *
- * Nada e gravado ate "Salvar"; "Voltar" descarta.
+ * MGS2 Tactical Wrapper Launcher & Settings (adapted from mgs_TS WrapperLauncherActivity).
+ * Theme: MGS2 Codec Cyan-Green / Deep Tactical Slate.
+ * Supports collapsible accordion cards, Dynamic HUD toggle, HUD Editor trigger,
+ * Lossless.dll import, and Save Data Export/Import.
  */
 final class TelaAjustes {
-    static final int FUNDO = 0xFF070B09, CARTAO = 0xF0101714, BORDA = 0xFF20302A;
-    static final int VERDE = 0xFF7FD6A0, VERDE_ESCURO = 0xFF1C3A2A, TEXTO = 0xFFE8EFEB, TEXTO2 = 0xFF95A59D;
+    // MGS2 Codec Tactical Palette
+    static final int FUNDO         = 0xFF070B0A;
+    static final int CARTAO        = 0xF00D1514;
+    static final int ELEVADO       = 0xFF13201E;
+    static final int BORDA         = 0xFF1E3833;
+    static final int VERDE         = 0xFF2EE6A8; // MGS2 Codec Cyan-Green primary
+    static final int VERDE_HEADER  = 0xFF146B53; // Tactical header bar
+    static final int VERDE_ESCURO  = 0xFF13332B;
+    static final int VERDE_BOTAO   = 0xFF22B888;
+    static final int TEXTO         = 0xFFE8F2EF;
+    static final int TEXTO2        = 0xFF8FA8A0;
+    static final int AVISO         = 0xFFE0B060;
 
     interface AoSair { void saiu(); }
+    interface AcoesWrapper {
+        void aoJogar();
+        void aoEditarHud();
+    }
 
     private final Activity a;
     private final float dens;
     private final boolean estreita;
 
-    // valores em edicao
+    // Editable settings
     private int fps;
-    private boolean esticar, vibrar, medidor, pulo;
+    private boolean esticar, vibrar, medidor, pulo, dynamicHud;
     private String controles;
     private int opacidade;
     private int lsfg, lsfgFluxo;
 
-    // ---- Lossless.dll (o do usuario, copiado da instalacao do Lossless Scaling no PC)
-    static final int PEDIDO_DLL = 0x4c53;
-    private static TextView statusDll;   // a tela aberta, para atualizar depois da importacao
+    static final int PEDIDO_DLL         = 0x4c53;
+    static final int PEDIDO_EXPORT_SAVE = 0x4c54;
+    static final int PEDIDO_IMPORT_SAVE = 0x4c55;
+
+    private static TextView statusDll;
+    private static TextView statusSave;
 
     static String textoDll(Activity a) {
         return AjustesMGS2.temDll(a)
@@ -54,37 +81,143 @@ final class TelaAjustes {
     }
 
     static void pedeDll(Activity a) {
-        android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
-        i.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*");
         try { a.startActivityForResult(i, PEDIDO_DLL); }
-        catch (Exception e) { android.widget.Toast.makeText(a, Textos.f("Sem seletor de arquivos: %s", e), android.widget.Toast.LENGTH_LONG).show(); }
+        catch (Exception e) { Toast.makeText(a, Textos.f("Sem seletor de arquivos: %s", e), Toast.LENGTH_LONG).show(); }
     }
 
-    /** copia o arquivo escolhido para files/Lossless.dll (so confere o cabecalho PE "MZ") */
-    static void recebeDll(Activity a, android.net.Uri uri) {
+    static void recebeDll(Activity a, Uri uri) {
         String msg;
-        java.io.File dst = AjustesMGS2.arquivoDll(a);
-        try (java.io.InputStream in = a.getContentResolver().openInputStream(uri)) {
-            if (in == null || dst == null) throw new java.io.IOException(Textos.t("arquivo inacessível"));
-            java.io.File tmp = new java.io.File(dst.getPath() + ".tmp");
+        File dst = AjustesMGS2.arquivoDll(a);
+        try (InputStream in = a.getContentResolver().openInputStream(uri)) {
+            if (in == null || dst == null) throw new IOException(Textos.t("arquivo inacessível"));
+            File tmp = new File(dst.getPath() + ".tmp");
             long n = 0; byte[] cab = new byte[2]; boolean pe;
-            try (java.io.OutputStream out = new java.io.FileOutputStream(tmp)) {
+            try (OutputStream out = new FileOutputStream(tmp)) {
                 byte[] buf = new byte[1 << 16]; int r;
                 while ((r = in.read(buf)) > 0) { if (n == 0 && r >= 2) { cab[0] = buf[0]; cab[1] = buf[1]; } out.write(buf, 0, r); n += r; }
             }
             pe = cab[0] == 'M' && cab[1] == 'Z';
-            if (!pe || n < 1024 * 1024) { tmp.delete(); throw new java.io.IOException("não é o Lossless.dll (" + n + " bytes)"); }
+            if (!pe || n < 1024 * 1024) { tmp.delete(); throw new IOException("não é o Lossless.dll (" + n + " bytes)"); }
             if (dst.exists()) dst.delete();
-            if (!tmp.renameTo(dst)) throw new java.io.IOException("não consegui gravar em " + dst);
+            if (!tmp.renameTo(dst)) throw new IOException("não consegui gravar em " + dst);
             msg = Textos.f("Lossless.dll importado (%d KB).", n / 1024);
         } catch (Exception e) {
             msg = Textos.f("Falhou: %s", e.getMessage());
         }
-        android.widget.Toast.makeText(a, msg, android.widget.Toast.LENGTH_LONG).show();
+        Toast.makeText(a, msg, Toast.LENGTH_LONG).show();
         if (statusDll != null) {
             statusDll.setText(textoDll(a));
-            statusDll.setTextColor(AjustesMGS2.temDll(a) ? VERDE : 0xFFE0B060);
+            statusDll.setTextColor(AjustesMGS2.temDll(a) ? VERDE : AVISO);
+        }
+    }
+
+    // ---- Save Data Export / Import (zip of files/savedata or save files)
+
+    private static File pastaSaves(Activity a) {
+        File files = a.getExternalFilesDir(null);
+        if (files == null) return null;
+        File sd = new File(files, "savedata");
+        if (sd.isDirectory()) return sd;
+        File bp = new File(files, "_bp/savedata");
+        if (bp.isDirectory()) return bp;
+        return sd;
+    }
+
+    static String textoSaves(Activity a) {
+        File sd = pastaSaves(a);
+        if (sd == null || !sd.exists()) return "Save folder: not created yet (launch game once).";
+        File[] list = sd.listFiles();
+        int count = list == null ? 0 : list.length;
+        return "Save folder ready (" + count + " item(s) in savedata/).";
+    }
+
+    static void pedeExportSave(Activity a) {
+        File sd = pastaSaves(a);
+        if (sd == null || !sd.exists()) {
+            Toast.makeText(a, "No savedata folder found yet.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("application/zip");
+        i.putExtra(Intent.EXTRA_TITLE, "mgs2_savedata_backup.zip");
+        try { a.startActivityForResult(i, PEDIDO_EXPORT_SAVE); }
+        catch (Exception e) { Toast.makeText(a, "File picker error: " + e.getMessage(), Toast.LENGTH_LONG).show(); }
+    }
+
+    static void pedeImportSave(Activity a) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("application/zip");
+        try { a.startActivityForResult(i, PEDIDO_IMPORT_SAVE); }
+        catch (Exception e) { Toast.makeText(a, "File picker error: " + e.getMessage(), Toast.LENGTH_LONG).show(); }
+    }
+
+    static void exportaSave(Activity a, Uri uri) {
+        File sd = pastaSaves(a);
+        if (sd == null || !sd.exists()) return;
+        try (OutputStream os = a.getContentResolver().openOutputStream(uri);
+             ZipOutputStream zos = new ZipOutputStream(os)) {
+            int n = zipDir(sd, sd, zos);
+            Toast.makeText(a, "Exported " + n + " save file(s).", Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            Toast.makeText(a, "Export failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private static int zipDir(File root, File cur, ZipOutputStream zos) throws IOException {
+        int count = 0;
+        File[] files = cur.listFiles();
+        if (files == null) return 0;
+        byte[] buf = new byte[16384];
+        for (File f : files) {
+            if (f.isDirectory()) {
+                count += zipDir(root, f, zos);
+            } else {
+                String rel = root.toURI().relativize(f.toURI()).getPath();
+                zos.putNextEntry(new ZipEntry(rel));
+                try (FileInputStream fis = new FileInputStream(f)) {
+                    int r;
+                    while ((r = fis.read(buf)) > 0) zos.write(buf, 0, r);
+                }
+                zos.closeEntry();
+                count++;
+            }
+        }
+        return count;
+    }
+
+    static void importaSave(Activity a, Uri uri) {
+        File sd = pastaSaves(a);
+        if (sd == null) return;
+        if (!sd.exists()) sd.mkdirs();
+        try (InputStream is = a.getContentResolver().openInputStream(uri);
+             ZipInputStream zis = new ZipInputStream(is)) {
+            int count = 0;
+            byte[] buf = new byte[16384];
+            ZipEntry ze;
+            String canonicalRoot = sd.getCanonicalPath() + File.separator;
+            while ((ze = zis.getNextEntry()) != null) {
+                if (ze.isDirectory()) continue;
+                File out = new File(sd, ze.getName());
+                if (!out.getCanonicalPath().startsWith(canonicalRoot)) continue;
+                File parent = out.getParentFile();
+                if (parent != null && !parent.exists()) parent.mkdirs();
+                try (FileOutputStream fos = new FileOutputStream(out)) {
+                    int r;
+                    while ((r = zis.read(buf)) > 0) fos.write(buf, 0, r);
+                }
+                out.setReadable(true, false);
+                out.setWritable(true, false);
+                count++;
+            }
+            Toast.makeText(a, "Imported " + count + " save file(s).", Toast.LENGTH_LONG).show();
+            if (statusSave != null) statusSave.setText(textoSaves(a));
+        } catch (Exception e) {
+            Toast.makeText(a, "Import failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -98,6 +231,7 @@ final class TelaAjustes {
         medidor = AjustesMGS2.medidorFps(a);
         vibrar = AjustesMGS2.vibrar(a);
         pulo = AjustesMGS2.pulo(a);
+        dynamicHud = AjustesMGS2.dynamicHud(a);
         controles = AjustesMGS2.controles(a);
         opacidade = AjustesMGS2.de(a).getInt("ctl_opacidade", ControleNaTela.OPACIDADE_PADRAO);
         lsfg = AjustesMGS2.lsfg(a);
@@ -106,9 +240,15 @@ final class TelaAjustes {
 
     private int dp(float v) { return (int) (v * dens + 0.5f); }
 
-    static View monta(Activity a, AoSair aoSair) { return new TelaAjustes(a).constroi(aoSair); }
+    static View montaLauncher(Activity a, AcoesWrapper acoes) {
+        return new TelaAjustes(a).constroi(null, acoes);
+    }
 
-    // ------------------------------------------------------------ pecas visuais
+    static View monta(Activity a, AoSair aoSair) {
+        return new TelaAjustes(a).constroi(aoSair, null);
+    }
+
+    // ------------------------------------------------------------ visual helpers
 
     static GradientDrawable caixa(int cor, int borda, float raio, float dens) {
         GradientDrawable g = new GradientDrawable();
@@ -127,21 +267,6 @@ final class TelaAjustes {
         return v;
     }
 
-    private TextView rotuloSecao(String t) {
-        TextView v = texto(t, 12, VERDE, true);
-        v.setLetterSpacing(0.18f);
-        v.setPadding(dp(4), dp(18), 0, dp(8));
-        return v;
-    }
-
-    private LinearLayout cartao() {
-        LinearLayout c = new LinearLayout(a);
-        c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(caixa(CARTAO, BORDA, 10, dens));
-        c.setPadding(dp(16), dp(4), dp(16), dp(4));
-        return c;
-    }
-
     private View divisoria() {
         View v = new View(a);
         v.setBackgroundColor(BORDA);
@@ -149,17 +274,48 @@ final class TelaAjustes {
         return v;
     }
 
-    /** Uma linha: titulo + explicacao a esquerda, controle a direita (ou embaixo, em tela estreita). */
+    /** Collapsible Accordion Card matching mgs_TS WrapperLauncherActivity */
+    private LinearLayout criaAcordeon(LinearLayout parent, final String titulo, boolean abertoInicial) {
+        LinearLayout card = new LinearLayout(a);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(caixa(CARTAO, BORDA, 10, dens));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.bottomMargin = dp(10);
+        parent.addView(card, clp);
+
+        final TextView hdr = texto((abertoInicial ? "−  " : "+  ") + titulo, 14.5f, TEXTO, true);
+        hdr.setLetterSpacing(0.08f);
+        hdr.setPadding(dp(16), dp(14), dp(16), dp(14));
+        hdr.setFocusable(true);
+        hdr.setClickable(true);
+        card.addView(hdr);
+
+        final LinearLayout body = new LinearLayout(a);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(16), 0, dp(16), dp(12));
+        body.setVisibility(abertoInicial ? View.VISIBLE : View.GONE);
+        card.addView(body);
+
+        hdr.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                boolean abrir = body.getVisibility() != View.VISIBLE;
+                body.setVisibility(abrir ? View.VISIBLE : View.GONE);
+                hdr.setText((abrir ? "−  " : "+  ") + titulo);
+            }
+        });
+        return body;
+    }
+
     private LinearLayout linha(String titulo, String explica, View controle) {
         LinearLayout l = new LinearLayout(a);
         l.setOrientation(estreita ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         l.setGravity(estreita ? Gravity.START : Gravity.CENTER_VERTICAL);
-        l.setPadding(0, dp(14), 0, dp(14));
+        l.setPadding(0, dp(12), 0, dp(12));
         LinearLayout txt = new LinearLayout(a);
         txt.setOrientation(LinearLayout.VERTICAL);
-        txt.addView(texto(titulo, 16, TEXTO, true));
+        txt.addView(texto(titulo, 15, TEXTO, true));
         if (explica != null) {
-            TextView e = texto(explica, 12.5f, TEXTO2, false);
+            TextView e = texto(explica, 12, TEXTO2, false);
             e.setPadding(0, dp(3), dp(12), 0);
             txt.addView(e);
         }
@@ -177,19 +333,18 @@ final class TelaAjustes {
 
     interface AoEscolher { void escolheu(int i); }
 
-    /** Seletor segmentado: pilulas lado a lado, a escolhida preenchida de verde. */
     private LinearLayout segmentado(final String[] opcoes, int marcada, final AoEscolher ao) {
         final LinearLayout g = new LinearLayout(a);
         g.setOrientation(LinearLayout.HORIZONTAL);
-        g.setBackground(caixa(0xFF0A100D, BORDA, 22, dens));
+        g.setBackground(caixa(0xFF08100E, BORDA, 20, dens));
         g.setPadding(dp(3), dp(3), dp(3), dp(3));
         final TextView[] bts = new TextView[opcoes.length];
         for (int i = 0; i < opcoes.length; i++) {
             final int k = i;
-            TextView b = texto(opcoes[i], 14, TEXTO, true);
+            TextView b = texto(opcoes[i], 13.5f, TEXTO, true);
             b.setGravity(Gravity.CENTER);
-            b.setPadding(dp(16), dp(9), dp(16), dp(9));
-            b.setMinWidth(dp(estreita ? 0 : 84));
+            b.setPadding(dp(14), dp(8), dp(14), dp(8));
+            b.setMinWidth(dp(estreita ? 0 : 78));
             b.setFocusable(true);
             b.setClickable(true);
             bts[i] = b;
@@ -209,43 +364,67 @@ final class TelaAjustes {
         for (int i = 0; i < bts.length; i++) {
             boolean s = i == k;
             StateListDrawable st = new StateListDrawable();
-            st.addState(new int[] { android.R.attr.state_focused }, caixa(s ? VERDE : 0xFF1A2A22, s ? 0 : VERDE, 19, dens));
-            st.addState(new int[] {}, s ? caixa(VERDE, 0, 19, dens) : new ColorDrawable(Color.TRANSPARENT));
+            st.addState(new int[] { android.R.attr.state_focused }, caixa(s ? VERDE : VERDE_ESCURO, s ? 0 : VERDE, 17, dens));
+            st.addState(new int[] {}, s ? caixa(VERDE, 0, 17, dens) : new ColorDrawable(Color.TRANSPARENT));
             bts[i].setBackground(st);
-            bts[i].setTextColor(s ? 0xFF06110B : TEXTO);
+            bts[i].setTextColor(s ? 0xFF04140F : TEXTO);
         }
     }
 
     private TextView botao(String t, boolean principal) {
-        TextView b = texto(t, 15, principal ? 0xFF06110B : TEXTO, true);
+        TextView b = texto(t, principal ? 15.5f : 14, principal ? 0xFF04140F : TEXTO, true);
         b.setAllCaps(true);
-        b.setLetterSpacing(0.1f);
+        b.setLetterSpacing(0.10f);
         b.setGravity(Gravity.CENTER);
-        b.setPadding(dp(26), dp(11), dp(26), dp(11));
-        b.setMinWidth(dp(130));
+        b.setPadding(dp(22), dp(11), dp(22), dp(11));
+        b.setMinWidth(dp(116));
         StateListDrawable st = new StateListDrawable();
-        st.addState(new int[] { android.R.attr.state_pressed }, caixa(principal ? 0xFF5FB883 : 0xFF1C2A24, VERDE, 8, dens));
-        st.addState(new int[] { android.R.attr.state_focused }, caixa(principal ? VERDE : 0xFF1C2A24, 0xFFFFFFFF, 8, dens));
-        st.addState(new int[] {}, caixa(principal ? VERDE : 0x00000000, principal ? 0 : 0xFF3A4A42, 8, dens));
+        st.addState(new int[] { android.R.attr.state_pressed }, caixa(principal ? VERDE_BOTAO : VERDE_ESCURO, VERDE, 8, dens));
+        st.addState(new int[] { android.R.attr.state_focused }, caixa(principal ? VERDE : VERDE_ESCURO, 0xFFFFFFFF, 8, dens));
+        st.addState(new int[] {}, caixa(principal ? VERDE : 0xFF0E1816, principal ? 0 : BORDA, 8, dens));
         b.setBackground(st);
         b.setFocusable(true);
         b.setClickable(true);
         return b;
     }
 
-    // ------------------------------------------------------------------ tela
+    private void persiste() {
+        AjustesMGS2.de(a).edit()
+                .putInt("fps", fps)
+                .putBoolean("esticar", esticar)
+                .putBoolean("medidor_fps", medidor)
+                .putString("controles", controles)
+                .putBoolean("dynamic_hud", dynamicHud)
+                .putInt("ctl_opacidade", opacidade)
+                .putBoolean("vibrar", vibrar)
+                .putBoolean("pulo", pulo)
+                .putInt("lsfg", lsfg)
+                .putInt("lsfg_fluxo", lsfgFluxo)
+                .apply();
+        AjustesMGS2.gravaNativo(a);
+    }
 
-    private View constroi(final AoSair aoSair) {
+    private String statusDados() {
+        boolean obbOk = ExtratorObb.pronto(a);
+        File files = a.getExternalFilesDir(null);
+        boolean arOk = files != null && (new File(files, "_bp").isDirectory() || new File(files, "mgs2_ar_patch.zip").exists());
+        String s1 = obbOk ? "Game Data: Ready" : "Game Data: OBB extraction needed";
+        String s2 = arOk ? "Arabic Patch: Detected" : "Arabic Patch: Standard";
+        return s1 + "   •   " + s2;
+    }
+
+    // ------------------------------------------------------------------ screen
+
+    private View constroi(final AoSair aoSair, final AcoesWrapper acoes) {
         FrameLayout raiz = new FrameLayout(a);
         raiz.setBackgroundColor(FUNDO);
 
-        /* a arte do jogo, bem apagada, ao fundo */
         int arte = a.getResources().getIdentifier("splash", "drawable", a.getPackageName());
         if (arte != 0) {
             ImageView iv = new ImageView(a);
             iv.setImageResource(arte);
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            iv.setAlpha(0.07f);
+            iv.setAlpha(0.08f);
             raiz.addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
 
@@ -253,40 +432,49 @@ final class TelaAjustes {
         coluna.setOrientation(LinearLayout.VERTICAL);
         raiz.addView(coluna, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // cabecalho
-        LinearLayout cab = new LinearLayout(a);
-        cab.setGravity(Gravity.CENTER_VERTICAL);
-        cab.setPadding(dp(28), dp(16), dp(28), dp(8));
-        TextView tit = texto(Textos.t("AJUSTES"), 26, TEXTO, true);
-        tit.setLetterSpacing(0.14f);
-        cab.addView(tit);
-        TextView sub = texto("   METAL GEAR SOLID 2 · HD EDITION", 12, TEXTO2, true);
-        sub.setLetterSpacing(0.12f);
-        cab.addView(sub);
-        coluna.addView(cab);
-        View linhaVerde = new View(a);
-        linhaVerde.setBackgroundColor(0x557FD6A0);
-        LinearLayout.LayoutParams lpv = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
-        lpv.leftMargin = dp(28); lpv.rightMargin = dp(28);
-        coluna.addView(linhaVerde, lpv);
+        // 1. MGS2 Tactical Header Bar (matching mgs_TS top banner)
+        LinearLayout headerBar = new LinearLayout(a);
+        headerBar.setOrientation(LinearLayout.VERTICAL);
+        headerBar.setBackgroundColor(VERDE_HEADER);
+        headerBar.setPadding(dp(20), dp(12), dp(20), dp(10));
+        TextView titleTv = texto("METAL GEAR SOLID 2: SONS OF LIBERTY", 16.5f, 0xFFFFFFFF, true);
+        titleTv.setLetterSpacing(0.07f);
+        headerBar.addView(titleTv);
+        coluna.addView(headerBar);
 
-        // conteudo rolavel, centrado, com largura maxima
+        // 2. Elevated Sub-Header Badge & Status
+        LinearLayout subBar = new LinearLayout(a);
+        subBar.setOrientation(LinearLayout.VERTICAL);
+        subBar.setBackgroundColor(ELEVADO);
+        subBar.setPadding(dp(20), dp(8), dp(20), dp(9));
+        TextView badgeTv = texto("WRAPPER  •  HD EDITION  •  MGS2 TACTICAL UI", 11.5f, VERDE, true);
+        badgeTv.setLetterSpacing(0.10f);
+        subBar.addView(badgeTv);
+        TextView statusTv = texto(statusDados(), 12.5f, TEXTO2, false);
+        statusTv.setPadding(0, dp(3), 0, 0);
+        subBar.addView(statusTv);
+        coluna.addView(subBar);
+
+        View sep = new View(a);
+        sep.setBackgroundColor(BORDA);
+        coluna.addView(sep, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
+
+        // 3. Scrollable Accordion Body
         ScrollView sv = new ScrollView(a);
         sv.setFillViewport(true);
         sv.setVerticalScrollBarEnabled(false);
         FrameLayout centro = new FrameLayout(a);
         LinearLayout cont = new LinearLayout(a);
         cont.setOrientation(LinearLayout.VERTICAL);
-        cont.setPadding(dp(20), dp(4), dp(20), dp(20));
-        FrameLayout.LayoutParams lpc = new FrameLayout.LayoutParams(Math.min(dp(760), a.getResources().getDisplayMetrics().widthPixels),
+        cont.setPadding(dp(16), dp(14), dp(16), dp(16));
+        FrameLayout.LayoutParams lpc = new FrameLayout.LayoutParams(Math.min(dp(780), a.getResources().getDisplayMetrics().widthPixels),
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL);
         centro.addView(cont, lpc);
         sv.addView(centro);
         coluna.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // --- VIDEO
-        cont.addView(rotuloSecao(Textos.t("VÍDEO")));
-        LinearLayout c1 = cartao();
+        // --- Accordion 1: Graphics & Performance
+        LinearLayout c1 = criaAcordeon(cont, Textos.t("VÍDEO") + " & PERFORMANCE", true);
         final int[] fpsVal = { 30, 60, 0 };
         c1.addView(linha(Textos.t("Limite de quadros"), Textos.t("Quantos quadros por segundo vão para a tela. Com velocidade constante o jogo anda sempre em 60; sem ela, 30 deixa o jogo na metade da velocidade e Sem limite pode acelerá-lo."),
                 segmentado(new String[] { "30", "60", Textos.t("Sem limite") }, fps == 30 ? 0 : fps == 60 ? 1 : 2,
@@ -311,36 +499,23 @@ final class TelaAjustes {
             @Override public void onCheckedChanged(android.widget.CompoundButton b, boolean v) { medidor = v; }
         });
         c1.addView(linha(Textos.t("Medidor de FPS"), Textos.t("No canto da tela: quadros por segundo na tela e a velocidade do jogo (100% = velocidade normal)."), swFps));
-        cont.addView(c1);
 
-        // --- GERACAO DE QUADROS (LSFG, como no emulador Eden)
-        cont.addView(rotuloSecao(Textos.t("GERAÇÃO DE QUADROS (LSFG)")));
-        LinearLayout c3 = cartao();
-        c3.addView(linha(Textos.t("Geração de quadros"), Textos.t("Cria um quadro intermediário entre cada quadro do jogo: 60 viram 120 sem acelerar o jogo. Usa os shaders do Lossless Scaling (Steam) e acrescenta cerca de 1 quadro de atraso no controle."),
-                segmentado(new String[] { Textos.t("Desligada"), "2x (120)" }, lsfg > 0 ? 1 : 0,
-                        new AoEscolher() { @Override public void escolheu(int i) { lsfg = i; } })));
-        c3.addView(divisoria());
-        final int[] fluxoVal = { 100, 75, 50 };
-        c3.addView(linha(Textos.t("Precisão do movimento"), Textos.t("Menor deixa a GPU mais livre, com mais erro nas bordas de objetos rápidos."),
-                segmentado(new String[] { "100%", "75%", "50%" }, lsfgFluxo >= 100 ? 0 : lsfgFluxo >= 75 ? 1 : 2,
-                        new AoEscolher() { @Override public void escolheu(int i) { lsfgFluxo = fluxoVal[i]; } })));
-        c3.addView(divisoria());
-        TextView importar = botao(Textos.t("Importar"), false);
-        importar.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { pedeDll(a); } });
-        statusDll = texto(textoDll(a), 12.5f, AjustesMGS2.temDll(a) ? VERDE : 0xFFE0B060, false);
-        LinearLayout ld = linha("Lossless.dll", null, importar);
-        ((LinearLayout) ld.getChildAt(0)).addView(statusDll);
-        c3.addView(ld);
-        cont.addView(c3);
-
-        // --- CONTROLES
-        cont.addView(rotuloSecao(Textos.t("CONTROLES NA TELA")));
-        LinearLayout c2 = cartao();
+        // --- Accordion 2: Controls & Dynamic HUD
+        LinearLayout c2 = criaAcordeon(cont, Textos.t("CONTROLES NA TELA") + " & HUD", false);
         final String[] ctlVal = { AjustesMGS2.CONTROLES_AUTO, AjustesMGS2.CONTROLES_SEMPRE, AjustesMGS2.CONTROLES_NUNCA };
         c2.addView(linha(Textos.t("Mostrar"), Textos.t("Automático esconde os botões quando um controle Bluetooth ou USB está ligado."),
                 segmentado(new String[] { Textos.t("Automático"), Textos.t("Sempre"), Textos.t("Nunca") },
                         AjustesMGS2.CONTROLES_SEMPRE.equals(controles) ? 1 : AjustesMGS2.CONTROLES_NUNCA.equals(controles) ? 2 : 0,
                         new AoEscolher() { @Override public void escolheu(int i) { controles = ctlVal[i]; } })));
+        c2.addView(divisoria());
+
+        Switch swDyn = new Switch(a);
+        swDyn.setChecked(dynamicHud);
+        swDyn.getThumbDrawable().setTint(VERDE);
+        swDyn.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(android.widget.CompoundButton b, boolean v) { dynamicHud = v; }
+        });
+        c2.addView(linha("Dynamic HUD (MGS2)", "Context-aware HUD mode switching (Exploration, Aiming, Codec, Cutscene).", swDyn));
         c2.addView(divisoria());
 
         LinearLayout op = new LinearLayout(a);
@@ -363,51 +538,95 @@ final class TelaAjustes {
         c2.addView(linha(Textos.t("Opacidade dos botões"), Textos.t("Mais baixo deixa os botões discretos por cima do jogo."), op));
         c2.addView(divisoria());
 
-        Switch sw = new Switch(a);
-        sw.setChecked(vibrar);
-        sw.getThumbDrawable().setTint(VERDE);
-        sw.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+        Switch swVib = new Switch(a);
+        swVib.setChecked(vibrar);
+        swVib.getThumbDrawable().setTint(VERDE);
+        swVib.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
             @Override public void onCheckedChanged(android.widget.CompoundButton b, boolean v) { vibrar = v; }
         });
-        c2.addView(linha(Textos.t("Vibrar ao tocar"), Textos.t("Um toque curto de vibração em cada botão."), sw));
-        cont.addView(c2);
+        c2.addView(linha(Textos.t("Vibrar ao tocar"), Textos.t("Um toque curto de vibração em cada botão."), swVib));
 
-        TextView dica = texto(Textos.t("A posição e o tamanho de cada botão se ajustam em \"Controles na tela\", na tela inicial."), 12, TEXTO2, false);
-        dica.setPadding(dp(4), dp(14), dp(4), 0);
-        cont.addView(dica);
+        if (acoes != null) {
+            c2.addView(divisoria());
+            TextView btnEditor = botao(Textos.t("Controles na tela"), false);
+            btnEditor.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { persiste(); acoes.aoEditarHud(); }
+            });
+            c2.addView(linha("HUD Layout Editor", "Drag, resize, and customize on-screen button positions.", btnEditor));
+        }
 
-        // barra de baixo, fixa
-        LinearLayout barra = new LinearLayout(a);
-        barra.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
-        barra.setBackgroundColor(0xF0050806);
-        barra.setPadding(dp(28), dp(10), dp(28), dp(12));
-        TextView voltar = botao(Textos.t("Voltar"), false), salvar = botao(Textos.t("Salvar"), true);
-        LinearLayout.LayoutParams lb = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lb.leftMargin = dp(12);
-        barra.addView(voltar, lb);
-        barra.addView(salvar, lb);
+        // --- Accordion 3: Frame Generation (LSFG)
+        LinearLayout c3 = criaAcordeon(cont, Textos.t("GERAÇÃO DE QUADROS (LSFG)"), false);
+        c3.addView(linha(Textos.t("Geração de quadros"), Textos.t("Cria um quadro intermediário entre cada quadro do jogo: 60 viram 120 sem acelerar o jogo. Usa os shaders do Lossless Scaling (Steam) e acrescenta cerca de 1 quadro de atraso no controle."),
+                segmentado(new String[] { Textos.t("Desligada"), "2x (120)" }, lsfg > 0 ? 1 : 0,
+                        new AoEscolher() { @Override public void escolheu(int i) { lsfg = i; } })));
+        c3.addView(divisoria());
+        final int[] fluxoVal = { 100, 75, 50 };
+        c3.addView(linha(Textos.t("Precisão do movimento"), Textos.t("Menor deixa a GPU mais livre, com mais erro nas bordas de objetos rápidos."),
+                segmentado(new String[] { "100%", "75%", "50%" }, lsfgFluxo >= 100 ? 0 : lsfgFluxo >= 75 ? 1 : 2,
+                        new AoEscolher() { @Override public void escolheu(int i) { lsfgFluxo = fluxoVal[i]; } })));
+        c3.addView(divisoria());
+        TextView importarDll = botao(Textos.t("Importar"), false);
+        importarDll.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { pedeDll(a); } });
+        statusDll = texto(textoDll(a), 12, AjustesMGS2.temDll(a) ? VERDE : AVISO, false);
+        LinearLayout ld = linha("Lossless.dll", null, importarDll);
+        ((LinearLayout) ld.getChildAt(0)).addView(statusDll);
+        c3.addView(ld);
+
+        // --- Accordion 4: Data & Saves
+        LinearLayout c4 = criaAcordeon(cont, "DATA & SAVES", false);
+        statusSave = texto(textoSaves(a), 12, TEXTO2, false);
+        LinearLayout saveBtns = new LinearLayout(a);
+        saveBtns.setOrientation(LinearLayout.HORIZONTAL);
+        TextView btnExport = botao("Export", false);
+        TextView btnImport = botao("Import", false);
+        LinearLayout.LayoutParams sbp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sbp.leftMargin = dp(8);
+        saveBtns.addView(btnExport);
+        saveBtns.addView(btnImport, sbp);
+        btnExport.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { pedeExportSave(a); } });
+        btnImport.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { pedeImportSave(a); } });
+        LinearLayout lSave = linha("Save Data Backup", null, saveBtns);
+        ((LinearLayout) lSave.getChildAt(0)).addView(statusSave);
+        c4.addView(lSave);
+
+        // 4. Sticky Bottom Action Bar
         View topoBarra = new View(a);
         topoBarra.setBackgroundColor(BORDA);
         coluna.addView(topoBarra, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
-        coluna.addView(barra, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        voltar.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { aoSair.saiu(); } });
-        salvar.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
-            AjustesMGS2.de(a).edit()
-                    .putInt("fps", fps)
-                    .putBoolean("esticar", esticar)
-                    .putBoolean("medidor_fps", medidor)
-                    .putString("controles", controles)
-                    .putInt("ctl_opacidade", opacidade)
-                    .putBoolean("vibrar", vibrar)
-                    .putBoolean("pulo", pulo)
-                    .putInt("lsfg", lsfg)
-                    .putInt("lsfg_fluxo", lsfgFluxo)
-                    .apply();
-            AjustesMGS2.gravaNativo(a);
-            aoSair.saiu();
-        } });
-        salvar.requestFocus();
+        LinearLayout barra = new LinearLayout(a);
+        barra.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+        barra.setBackgroundColor(0xF5050908);
+        barra.setPadding(dp(20), dp(10), dp(20), dp(12));
+
+        if (acoes != null) {
+            TextView btnSalvar = botao(Textos.t("Salvar"), false);
+            TextView btnJogar = botao(Textos.t("Jogar"), true);
+            LinearLayout.LayoutParams lb = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lb.leftMargin = dp(10);
+            barra.addView(btnSalvar);
+            barra.addView(btnJogar, lb);
+            btnSalvar.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
+                persiste();
+                Toast.makeText(a, "Settings saved.", Toast.LENGTH_SHORT).show();
+            } });
+            btnJogar.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
+                persiste();
+                acoes.aoJogar();
+            } });
+            btnJogar.requestFocus();
+        } else {
+            TextView voltar = botao(Textos.t("Voltar"), false), salvar = botao(Textos.t("Salvar"), true);
+            LinearLayout.LayoutParams lb = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lb.leftMargin = dp(12);
+            barra.addView(voltar, lb);
+            barra.addView(salvar, lb);
+            voltar.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { if (aoSair != null) aoSair.saiu(); } });
+            salvar.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { persiste(); if (aoSair != null) aoSair.saiu(); } });
+            salvar.requestFocus();
+        }
+        coluna.addView(barra, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return raiz;
     }
 }

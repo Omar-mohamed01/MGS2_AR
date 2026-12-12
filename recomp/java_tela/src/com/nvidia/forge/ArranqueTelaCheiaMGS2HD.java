@@ -6,7 +6,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.hardware.input.InputManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -21,29 +20,20 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
 /**
- * Tela de entrada do MGS2 no celular (o LAUNCHER do manifesto: o nome desta classe
- * substituiu o da ForgeDownloaderActivity, mesmo tamanho de string).
- *
- *   Jogar     -> video da NVIDIA (NvidiaSplashVideoActivity) -> MainActivity (o jogo)
- *   Ajustes   -> limite de quadros, controles na tela, vibracao, opacidade
- *   Controles -> editor da disposicao dos botoes (arrastar / pinca), como no MGR
- *
- * E registra, para TODAS as telas do app: tela cheia imersiva (sem barras do
- * sistema), recorte da camera, video da abertura centrado e, no jogo, os
- * controles na tela (somem sozinhos com um controle de verdade ligado).
+ * MGS2 HD Android Wrapper Entrypoint (styled after mgs_TS WrapperLauncherActivity,
+ * using the MGS2 Codec Cyan-Green tactical palette).
  */
 public class ArranqueTelaCheiaMGS2HD extends Activity {
     private static boolean registrado;
     private static final String SPLASH = "com.nvidia.forge.NvidiaSplashVideoActivity";
     private static final String JOGO = "com.nvidia.forge.MainActivity";
 
-    // ------------------------------------------------------------ tela cheia
+    // ------------------------------------------------------------ fullscreen
 
     static void telaCheia(Activity a) {
         Window w = a.getWindow();
@@ -67,7 +57,6 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
                 | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
     }
 
-    /** O video da abertura (16:9) ficava encostado a esquerda: centraliza. */
     static void centralizaVideo(Activity a) {
         int id = a.getResources().getIdentifier("videoview", "id", a.getPackageName());
         View v = id != 0 ? a.findViewById(id) : null;
@@ -79,7 +68,7 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
         if (raiz != null) raiz.setBackgroundColor(Color.BLACK);
     }
 
-    // ------------------------------------------------ controles dentro do jogo
+    // ------------------------------------------------ in-game touch controls
 
     private static ControleNaTela sobreposto;
     private static InputManager.InputDeviceListener ouvinte;
@@ -111,8 +100,6 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
         atualizaControles(a);
     }
 
-    /** Pede a taxa da tela igual ao limite de quadros (a do S25+ e 120 Hz); com a geracao de
-     *  quadros ligada, o dobro (60 do jogo + 60 gerados = 120). */
     static void taxaDaTela(Activity a) {
         if (Build.VERSION.SDK_INT < 30) return;
         int fps = AjustesMGS2.taxaTela(a);
@@ -151,7 +138,6 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
                     }
                 });
                 final String nome = a.getClass().getName();
-                /* o onResume da propria tela ainda vai montar o conteudo: depois dele */
                 d.post(new Runnable() { @Override public void run() {
                     if (SPLASH.equals(nome)) centralizaVideo(a);
                     if (JOGO.equals(nome)) { poeControles(a); taxaDaTela(a); MedidorFps.poe(a); }
@@ -169,10 +155,10 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
         });
     }
 
-    // --------------------------------------------------------- tela de entrada
+    // --------------------------------------------------------- launcher screen
 
-    private FrameLayout raiz;
     private float dens;
+    private boolean noMenu = true;
 
     private int dp(float v) { return (int) (v * dens + 0.5f); }
 
@@ -180,18 +166,18 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
         Button b = new Button(this);
         b.setText(txt);
         b.setAllCaps(true);
-        b.setTextColor(principal ? 0xFF06110B : 0xFFE8EFEB);
-        b.setTextSize(principal ? 18 : 15);
+        b.setTextColor(principal ? 0xFF04140F : TelaAjustes.TEXTO);
+        b.setTextSize(principal ? 16 : 14);
         b.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
-        b.setLetterSpacing(0.12f);
+        b.setLetterSpacing(0.10f);
         b.setStateListAnimator(null);
         android.graphics.drawable.StateListDrawable st = new android.graphics.drawable.StateListDrawable();
-        st.addState(new int[] { android.R.attr.state_pressed }, TelaAjustes.caixa(principal ? 0xFF5FB883 : 0xFF1C2A24, TelaAjustes.VERDE, 8, dens));
-        st.addState(new int[] { android.R.attr.state_focused }, TelaAjustes.caixa(principal ? TelaAjustes.VERDE : 0xFF1C2A24, 0xFFFFFFFF, 8, dens));
-        st.addState(new int[] {}, TelaAjustes.caixa(principal ? TelaAjustes.VERDE : 0xC0070B09, principal ? 0 : 0xFF3A4A42, 8, dens));
+        st.addState(new int[] { android.R.attr.state_pressed }, TelaAjustes.caixa(principal ? TelaAjustes.VERDE_BOTAO : TelaAjustes.VERDE_ESCURO, TelaAjustes.VERDE, 8, dens));
+        st.addState(new int[] { android.R.attr.state_focused }, TelaAjustes.caixa(principal ? TelaAjustes.VERDE : TelaAjustes.VERDE_ESCURO, 0xFFFFFFFF, 8, dens));
+        st.addState(new int[] {}, TelaAjustes.caixa(principal ? TelaAjustes.VERDE : 0xFF0E1816, principal ? 0 : TelaAjustes.BORDA, 8, dens));
         b.setBackground(st);
-        b.setPadding(dp(30), dp(12), dp(30), dp(12));
-        b.setMinWidth(dp(150));
+        b.setPadding(dp(24), dp(11), dp(24), dp(11));
+        b.setMinWidth(dp(120));
         return b;
     }
 
@@ -207,50 +193,13 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
 
     private void montaMenu() {
         noMenu = true;
-        raiz = new FrameLayout(this);
-        raiz.setBackgroundColor(Color.BLACK);
-
-        int arte = getResources().getIdentifier("splash", "drawable", getPackageName());
-        if (arte != 0) {
-            ImageView iv = new ImageView(this);
-            iv.setImageResource(arte);
-            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-            lp.bottomMargin = dp(70);
-            raiz.addView(iv, lp);
-        }
-
-        LinearLayout linha = new LinearLayout(this);
-        linha.setOrientation(LinearLayout.HORIZONTAL);
-        linha.setGravity(Gravity.CENTER);
-        Button jogar = botao(Textos.t("Jogar"), true);
-        Button ajustes = botao(Textos.t("Ajustes"), false);
-        Button controles = botao(Textos.t("Controles na tela"), false);
-        LinearLayout.LayoutParams m = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        m.setMargins(dp(10), 0, dp(10), 0);
-        linha.addView(ajustes, m);
-        linha.addView(jogar, m);
-        linha.addView(controles, m);
-        FrameLayout.LayoutParams lpl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        lpl.bottomMargin = dp(22);
-        raiz.addView(linha, lpl);
-
-        setContentView(raiz);
-        jogar.requestFocus();
-
-        jogar.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { jogar(); } });
-        ajustes.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { abreAjustes(); } });
-        controles.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { abreEditor(); } });
+        setContentView(TelaAjustes.montaLauncher(this, new TelaAjustes.AcoesWrapper() {
+            @Override public void aoJogar() { jogar(); }
+            @Override public void aoEditarHud() { abreEditor(); }
+        }));
+        imersivo(getWindow().getDecorView());
     }
 
-    /**
-     * O PreferencesManager da Forge faz getExternalFilesDir(null), getExternalCacheDir() e
-     * getObbDir() .getAbsolutePath() sem conferir null: no Snapdragon 7+ Gen 2 o cache veio null
-     * e o MainActivity caiu com NullPointerException. O Android as vezes so cria a pasta na
-     * segunda chamada; se continuar null, e pasta de outro dono (copiada pelo PC/adb ou de uma
-     * instalacao anterior) e so apagar resolve. Devolve o nome da pasta que falta, ou null.
-     */
     private String pastaQueFalta() {
         for (int t = 0; t < 5; t++) {
             String falta = getExternalFilesDir(null) == null ? "files"
@@ -267,7 +216,6 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
         AjustesMGS2.gravaNativo(this);
         String falta = pastaQueFalta();
         if (falta != null) {
-            // so a cache pode ser apagada: files tem o save e os dados extraidos, obb tem as OBBs
             new android.app.AlertDialog.Builder(this)
                     .setMessage("cache".equals(falta)
                             ? Textos.t("O Android não liberou a pasta de cache do jogo. Apague só a pasta Android/data/jp.konami.mgs2hd.shield/cache pelo gerenciador de arquivos (o save e os dados ficam em files), reinicie o celular e abra o jogo de novo.")
@@ -275,16 +223,13 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
                     .setPositiveButton("OK", null).show();
             return;
         }
-        if (!ExtratorObb.pronto(this)) { preparaDados(); return; }   // 1a vez: tira os arquivos das OBBs
+        if (!ExtratorObb.pronto(this)) { preparaDados(); return; }
         Intent i = new Intent();
         i.setClassName(this, SPLASH);
         startActivity(i);
         finish();
     }
 
-    // ------------------------------------------------- dados do jogo (1a vez)
-
-    /** Tela de preparo: extrai as OBBs para files/ (ExtratorObb) e depois abre o jogo. */
     private void preparaDados() {
         noMenu = false;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -345,7 +290,7 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
                 if (erro == null) { jogar(); return; }
                 tit.setText(Textos.t("NÃO FOI POSSÍVEL PREPARAR"));
                 sub.setText(erro);
-                sub.setTextColor(0xFFE0B060);
+                sub.setTextColor(TelaAjustes.AVISO);
                 Button tenta = botao(Textos.t("Tentar de novo"), true), volta = botao(Textos.t("Voltar"), false);
                 LinearLayout bts = new LinearLayout(ArranqueTelaCheiaMGS2HD.this);
                 bts.setGravity(Gravity.CENTER);
@@ -360,32 +305,26 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
         } }, "MGS2 prepara dados").start();
     }
 
-    // ---------------------------------------------------------------- ajustes
-
-
     private TextView nota(String t) {
         TextView tv = new TextView(this);
         tv.setText(t);
-        tv.setTextColor(0xFFB0B8B4);
+        tv.setTextColor(TelaAjustes.TEXTO2);
         tv.setTextSize(12);
         return tv;
     }
 
-
-    private boolean noMenu = true;
-
-    private void abreAjustes() {
-        noMenu = false;
-        setContentView(TelaAjustes.monta(this, new TelaAjustes.AoSair() { @Override public void saiu() { montaMenu(); } }));
-        imersivo(getWindow().getDecorView());
-    }
-
-    /** volta do seletor de arquivos: o Lossless.dll escolhido nos ajustes */
     @Override
     protected void onActivityResult(int pedido, int resultado, Intent dados) {
         super.onActivityResult(pedido, resultado, dados);
-        if (pedido == TelaAjustes.PEDIDO_DLL && resultado == RESULT_OK && dados != null && dados.getData() != null)
-            TelaAjustes.recebeDll(this, dados.getData());
+        if (resultado == RESULT_OK && dados != null && dados.getData() != null) {
+            if (pedido == TelaAjustes.PEDIDO_DLL) {
+                TelaAjustes.recebeDll(this, dados.getData());
+            } else if (pedido == TelaAjustes.PEDIDO_EXPORT_SAVE) {
+                TelaAjustes.exportaSave(this, dados.getData());
+            } else if (pedido == TelaAjustes.PEDIDO_IMPORT_SAVE) {
+                TelaAjustes.importaSave(this, dados.getData());
+            }
+        }
         imersivo(getWindow().getDecorView());
     }
 
@@ -395,22 +334,21 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
         super.onBackPressed();
     }
 
-    // ----------------------------------------------------------------- editor
-
     private void abreEditor() {
         noMenu = false;
         final FrameLayout ed = new FrameLayout(this);
-        ed.setBackgroundColor(0xFF15191C);
+        ed.setBackgroundColor(TelaAjustes.FUNDO);
         final ControleNaTela ctl = new ControleNaTela(this, true);
         ed.addView(ctl, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         LinearLayout barra = new LinearLayout(this);
         barra.setOrientation(LinearLayout.VERTICAL);
         barra.setGravity(Gravity.CENTER_HORIZONTAL);
-        barra.setBackgroundColor(0xCC000000);
-        barra.setPadding(dp(12), dp(6), dp(12), dp(6));
+        barra.setBackground(TelaAjustes.caixa(0xE00D1514, TelaAjustes.BORDA, 10, dens));
+        barra.setPadding(dp(14), dp(10), dp(14), dp(10));
 
         final TextView info = nota(Textos.t("Toque num botão para escolher. Arraste para mover, pinça para mudar o tamanho."));
+        info.setTextColor(TelaAjustes.TEXTO);
         info.setGravity(Gravity.CENTER);
         barra.addView(info);
 
@@ -421,26 +359,30 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
         final SeekBar sTam = new SeekBar(this);
         sTam.setMax(150);
         sTam.setProgress((int) (ctl.escalaGeral() * 100) - 50);
-        tam.addView(sTam, new LinearLayout.LayoutParams(dp(220), ViewGroup.LayoutParams.WRAP_CONTENT));
+        sTam.getProgressDrawable().setTint(TelaAjustes.VERDE);
+        sTam.getThumb().setTint(TelaAjustes.VERDE);
+        tam.addView(sTam, new LinearLayout.LayoutParams(dp(200), ViewGroup.LayoutParams.WRAP_CONTENT));
         TextView lo = nota(Textos.t("   Opacidade  "));
         tam.addView(lo);
         final SeekBar sOp = new SeekBar(this);
         sOp.setMax(90);
         sOp.setProgress(ctl.opacidade() - 10);
-        tam.addView(sOp, new LinearLayout.LayoutParams(dp(160), ViewGroup.LayoutParams.WRAP_CONTENT));
+        sOp.getProgressDrawable().setTint(TelaAjustes.VERDE);
+        sOp.getThumb().setTint(TelaAjustes.VERDE);
+        tam.addView(sOp, new LinearLayout.LayoutParams(dp(150), ViewGroup.LayoutParams.WRAP_CONTENT));
         barra.addView(tam);
 
         LinearLayout bts = new LinearLayout(this);
         bts.setGravity(Gravity.CENTER);
         Button salvar = botao(Textos.t("Salvar"), true), restaurar = botao(Textos.t("Restaurar padrão"), false), voltar = botao(Textos.t("Voltar"), false);
         LinearLayout.LayoutParams m = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        m.setMargins(dp(8), dp(4), dp(8), 0);
+        m.setMargins(dp(8), dp(6), dp(8), 0);
         bts.addView(voltar, m); bts.addView(restaurar, m); bts.addView(salvar, m);
         barra.addView(bts);
 
         FrameLayout.LayoutParams lpb = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        lpb.topMargin = dp(90);
+        lpb.topMargin = dp(60);
         ed.addView(barra, lpb);
 
         ctl.aoSelecionar = new ControleNaTela.AoSelecionar() {

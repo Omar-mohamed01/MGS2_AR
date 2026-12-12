@@ -1,0 +1,30 @@
+name: Build MGS2 Wrapper UI (classes2.dex)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-dex:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Build classes2.dex
+        run: |
+          chmod +x recomp/java_tela/compilar.sh
+          bash recomp/java_tela/compilar.sh
+
+      - name: Upload classes2.dex
+        uses: actions/upload-artifact@v4
+        with:
+          name: mgs2-wrapper-dex
+          path: recomp/java_tela/classes2.dex
