@@ -51,6 +51,7 @@ public class ControleNaTela extends View {
     };
 
     private static native int nativeGetHudMode();
+    private static native String nativeGetHudDebug();
     private static boolean hudLibOk = false;
     static {
         try { System.loadLibrary("mgs2_hud"); hudLibOk = true; }
@@ -102,6 +103,7 @@ public class ControleNaTela extends View {
     public final boolean editando;
     private final boolean dynamicEnabled;
     private int hudMode = MODE_EXPLORE;
+    private String hudDebug = "";
 
     private final HashMap<String, BtnMeta> metaMap = new HashMap<>();
     private final HashMap<String, Bitmap> iconCache = new HashMap<>();
@@ -129,7 +131,7 @@ public class ControleNaTela extends View {
         @Override public void run() {
             if (!editando && dynamicEnabled && hudLibOk && getVisibility() == VISIBLE) {
                 int m = MODE_EXPLORE;
-                try { m = nativeGetHudMode(); } catch (Throwable ignored) { }
+                try { m = nativeGetHudMode(); hudDebug = nativeGetHudDebug(); } catch (Throwable ignored) { }
                 if (m < 0 || m > MODE_CUTSCENE) m = MODE_EXPLORE;
                 if (m != hudMode) {
                     soltaTudoAtivo();
@@ -301,7 +303,7 @@ public class ControleNaTela extends View {
             case "LB":
                 return (hudMode == MODE_AIM) ? "mgs_r_zoom" : null;
             case "L3":
-                return "mgs_y_lower";
+                return "mgs_l3_aim";
             case "R3":
                 return (hudMode == MODE_AIM) ? "mgs_r_zoom" : null;
             case "START":
@@ -521,6 +523,13 @@ public class ControleNaTela extends View {
             }
         }
         if (editando) molduras(c);
+        else if (dynamicEnabled && hudDebug != null && !hudDebug.isEmpty()) {
+            pm.setStyle(Paint.Style.FILL);
+            pm.setTextSize(dp(10f));
+            pm.setTextAlign(Paint.Align.CENTER);
+            pm.setColor(0xBB2EE6A8);
+            c.drawText("M" + hudMode + " | " + hudDebug, larg / 2f, dp(16f), pm);
+        }
     }
 
     private void drawGrid(Canvas c) {

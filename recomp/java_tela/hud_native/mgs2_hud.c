@@ -73,3 +73,18 @@ Java_com_nvidia_forge_ArranqueTelaCheiaMGS2HD_nativeDumpRam(JNIEnv *env, jclass 
     fclose(out);
     return (written == size) ? JNI_TRUE : JNI_FALSE;
 }
+
+JNIEXPORT jstring JNICALL
+Java_com_nvidia_forge_ControleNaTela_nativeGetHudDebug(JNIEnv *env, jclass cls) {
+    (void)cls;
+    uint8_t *g = find_g_mem();
+    if (!g) return (*env)->NewStringUTF(env, "g_mem=NULL");
+    char buf[192];
+    snprintf(buf, sizeof(buf),
+        "c:%u/%u/%u r:%u/%u/%u w:%u/%u/%u a:%u/%u/%u",
+        read_u32(g, 0x03B52DBCu), read_u32(g, 0x03B52D14u), read_u32(g, 0x02BC16F4u),
+        read_u32(g, 0x03B52DB8u), read_u32(g, 0x03B52D00u), read_u32(g, 0x03B52F88u),
+        read_u32(g, 0x03B53274u), read_u32(g, 0x03B527ECu), read_u32(g, 0x03B41304u),
+        read_u32(g, 0x03B52C28u), read_u32(g, 0x03B532B0u), read_u32(g, 0x03B40C10u));
+    return (*env)->NewStringUTF(env, buf);
+}
