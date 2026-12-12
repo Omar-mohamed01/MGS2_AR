@@ -184,9 +184,9 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
         return b;
     }
 
-    @Override
-    private static native boolean nativeDumpRam(String path);
+        private static native boolean nativeDumpRam(String path);
 
+    @Override
     protected void onCreate(Bundle b) {
         registra(getApplication());
         super.onCreate(b);
