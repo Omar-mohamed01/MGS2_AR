@@ -31,12 +31,9 @@ import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 /**
- * MGS2 Tactical Wrapper Launcher & Settings (Portrait-friendly, MGS2 Codec Cyan-Green theme).
- * Includes: Video/Performance, Controls & Dynamic HUD, Localization Mod (_bp toggle & zip import),
- * Frame Generation (LSFG), and Data & Saves Export/Import.
+ * MGS2 Tactical Wrapper Launcher & Settings (Portrait-responsive, MGS2 Codec Cyan-Green theme).
  */
 final class TelaAjustes {
-    // MGS2 Codec Tactical Palette
     static final int FUNDO         = 0xFF070B0A;
     static final int CARTAO        = 0xF00D1514;
     static final int ELEVADO       = 0xFF13201E;
@@ -115,7 +112,7 @@ final class TelaAjustes {
         }
     }
 
-    // ---- Localization Mod (_bp toggle & mgs2_ar_patch.zip import)
+    // ---- Localization Mod
 
     private static File pastaBp(Activity a) {
         File files = a.getExternalFilesDir(null);
@@ -389,16 +386,16 @@ final class TelaAjustes {
         clp.bottomMargin = dp(10);
         parent.addView(card, clp);
 
-        final TextView hdr = texto((abertoInicial ? "−  " : "+  ") + titulo, 14.5f, TEXTO, true);
-        hdr.setLetterSpacing(0.08f);
-        hdr.setPadding(dp(16), dp(14), dp(16), dp(14));
+        final TextView hdr = texto((abertoInicial ? "−  " : "+  ") + titulo, 14f, TEXTO, true);
+        hdr.setLetterSpacing(0.06f);
+        hdr.setPadding(dp(14), dp(13), dp(14), dp(13));
         hdr.setFocusable(true);
         hdr.setClickable(true);
         card.addView(hdr);
 
         final LinearLayout body = new LinearLayout(a);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(16), 0, dp(16), dp(12));
+        body.setPadding(dp(14), 0, dp(14), dp(12));
         body.setVisibility(abertoInicial ? View.VISIBLE : View.GONE);
         card.addView(body);
 
@@ -416,19 +413,19 @@ final class TelaAjustes {
         LinearLayout l = new LinearLayout(a);
         l.setOrientation(estreita ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         l.setGravity(estreita ? Gravity.START : Gravity.CENTER_VERTICAL);
-        l.setPadding(0, dp(12), 0, dp(12));
+        l.setPadding(0, dp(11), 0, dp(11));
         LinearLayout txt = new LinearLayout(a);
         txt.setOrientation(LinearLayout.VERTICAL);
-        txt.addView(texto(titulo, 15, TEXTO, true));
+        txt.addView(texto(titulo, 14.5f, TEXTO, true));
         if (explica != null) {
             TextView e = texto(explica, 12, TEXTO2, false);
-            e.setPadding(0, dp(3), dp(12), 0);
+            e.setPadding(0, dp(3), estreita ? 0 : dp(12), 0);
             txt.addView(e);
         }
         if (estreita) {
-            l.addView(txt);
+            l.addView(txt, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.topMargin = dp(10);
+            lp.topMargin = dp(9);
             l.addView(controle, lp);
         } else {
             l.addView(txt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -447,10 +444,11 @@ final class TelaAjustes {
         final TextView[] bts = new TextView[opcoes.length];
         for (int i = 0; i < opcoes.length; i++) {
             final int k = i;
-            TextView b = texto(opcoes[i], 13.5f, TEXTO, true);
+            TextView b = texto(opcoes[i], estreita ? 12.5f : 13.5f, TEXTO, true);
+            b.setSingleLine(true);
             b.setGravity(Gravity.CENTER);
-            b.setPadding(dp(12), dp(8), dp(12), dp(8));
-            b.setMinWidth(dp(estreita ? 0 : 78));
+            b.setPadding(dp(estreita ? 6 : 12), dp(8), dp(estreita ? 6 : 12), dp(8));
+            b.setMinWidth(estreita ? 0 : dp(78));
             b.setFocusable(true);
             b.setClickable(true);
             bts[i] = b;
@@ -478,12 +476,12 @@ final class TelaAjustes {
     }
 
     private TextView botao(String t, boolean principal) {
-        TextView b = texto(t, principal ? 15.5f : 14, principal ? 0xFF04140F : TEXTO, true);
+        TextView b = texto(t, principal ? 15f : 13.5f, principal ? 0xFF04140F : TEXTO, true);
         b.setAllCaps(true);
-        b.setLetterSpacing(0.10f);
+        b.setLetterSpacing(0.08f);
         b.setGravity(Gravity.CENTER);
-        b.setPadding(dp(20), dp(11), dp(20), dp(11));
-        b.setMinWidth(dp(106));
+        b.setPadding(dp(18), dp(10), dp(18), dp(10));
+        b.setMinWidth(dp(96));
         StateListDrawable st = new StateListDrawable();
         st.addState(new int[] { android.R.attr.state_pressed }, caixa(principal ? VERDE_BOTAO : VERDE_ESCURO, VERDE, 8, dens));
         st.addState(new int[] { android.R.attr.state_focused }, caixa(principal ? VERDE : VERDE_ESCURO, 0xFFFFFFFF, 8, dens));
@@ -527,7 +525,7 @@ final class TelaAjustes {
             ImageView iv = new ImageView(a);
             iv.setImageResource(arte);
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            iv.setAlpha(0.08f);
+            iv.setAlpha(0.07f);
             raiz.addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
 
@@ -539,9 +537,9 @@ final class TelaAjustes {
         LinearLayout headerBar = new LinearLayout(a);
         headerBar.setOrientation(LinearLayout.VERTICAL);
         headerBar.setBackgroundColor(VERDE_HEADER);
-        headerBar.setPadding(dp(18), dp(22), dp(18), dp(12));
-        TextView titleTv = texto("METAL GEAR SOLID 2: SONS OF LIBERTY", 16f, 0xFFFFFFFF, true);
-        titleTv.setLetterSpacing(0.06f);
+        headerBar.setPadding(dp(16), dp(24), dp(16), dp(12));
+        TextView titleTv = texto("METAL GEAR SOLID 2: SONS OF LIBERTY", 15.5f, 0xFFFFFFFF, true);
+        titleTv.setLetterSpacing(0.05f);
         headerBar.addView(titleTv);
         coluna.addView(headerBar);
 
@@ -549,9 +547,9 @@ final class TelaAjustes {
         LinearLayout subBar = new LinearLayout(a);
         subBar.setOrientation(LinearLayout.VERTICAL);
         subBar.setBackgroundColor(ELEVADO);
-        subBar.setPadding(dp(18), dp(9), dp(18), dp(9));
-        TextView badgeTv = texto("WRAPPER  •  HD EDITION  •  MGS2 TACTICAL UI", 11.5f, VERDE, true);
-        badgeTv.setLetterSpacing(0.09f);
+        subBar.setPadding(dp(16), dp(9), dp(16), dp(9));
+        TextView badgeTv = texto("WRAPPER  •  HD EDITION  •  MGS2 TACTICAL UI", 11f, VERDE, true);
+        badgeTv.setLetterSpacing(0.08f);
         subBar.addView(badgeTv);
         statusHeader = texto(statusDados(a), 12f, TEXTO2, false);
         statusHeader.setPadding(0, dp(3), 0, 0);
@@ -562,22 +560,47 @@ final class TelaAjustes {
         sep.setBackgroundColor(BORDA);
         coluna.addView(sep, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
 
-        // 3. Scrollable Accordion Body
+        // 3. Scrollable Accordion Body (strictly MATCH_PARENT width so nothing clips)
         ScrollView sv = new ScrollView(a);
         sv.setFillViewport(true);
         sv.setVerticalScrollBarEnabled(false);
-        FrameLayout centro = new FrameLayout(a);
         LinearLayout cont = new LinearLayout(a);
         cont.setOrientation(LinearLayout.VERTICAL);
-        cont.setPadding(dp(14), dp(12), dp(14), dp(16));
-        FrameLayout.LayoutParams lpc = new FrameLayout.LayoutParams(Math.min(dp(780), a.getResources().getDisplayMetrics().widthPixels),
-                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL);
-        centro.addView(cont, lpc);
-        sv.addView(centro);
+        cont.setPadding(dp(12), dp(12), dp(12), dp(16));
+        sv.addView(cont, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         coluna.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // --- Accordion 1: Graphics & Performance
-        LinearLayout c1 = criaAcordeon(cont, Textos.t("VÍDEO") + " & PERFORMANCE", true);
+        // --- Accordion 1: Localization Mod (top priority!)
+        LinearLayout cLoc = criaAcordeon(cont, "LOCALIZATION MOD (ARABIC)", true);
+        final Switch swLoc = new Switch(a);
+        swLoc.setChecked(temPatchAtivo(a));
+        swLoc.getThumbDrawable().setTint(VERDE);
+        swLoc.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(android.widget.CompoundButton b, boolean v) {
+                if (!alternaPatch(a, v)) {
+                    b.setChecked(temPatchAtivo(a));
+                }
+                if (statusLoc != null) {
+                    statusLoc.setText(textoLoc(a));
+                    statusLoc.setTextColor(temPatchAtivo(a) ? VERDE : AVISO);
+                }
+                if (statusHeader != null) statusHeader.setText(statusDados(a));
+            }
+        });
+        statusLoc = texto(textoLoc(a), 12, temPatchAtivo(a) ? VERDE : AVISO, false);
+        LinearLayout lLocToggle = linha("Enable Arabic Patch (_bp)", null, swLoc);
+        ((LinearLayout) lLocToggle.getChildAt(0)).addView(statusLoc);
+        cLoc.addView(lLocToggle);
+        cLoc.addView(divisoria());
+
+        TextView btnImportPatch = botao("Import ZIP", false);
+        btnImportPatch.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { pedeImportPatch(a); }
+        });
+        cLoc.addView(linha("Import mgs2_ar_patch.zip", "Extracts Arabic subtitles & textures directly into files/.", btnImportPatch));
+
+        // --- Accordion 2: Graphics & Performance
+        LinearLayout c1 = criaAcordeon(cont, Textos.t("VÍDEO") + " & PERFORMANCE", false);
         final int[] fpsVal = { 30, 60, 0 };
         c1.addView(linha(Textos.t("Limite de quadros"), Textos.t("Quantos quadros por segundo vão para a tela. Com velocidade constante o jogo anda sempre em 60; sem ela, 30 deixa o jogo na metade da velocidade e Sem limite pode acelerá-lo."),
                 segmentado(new String[] { "30", "60", Textos.t("Sem limite") }, fps == 30 ? 0 : fps == 60 ? 1 : 2,
@@ -603,7 +626,7 @@ final class TelaAjustes {
         });
         c1.addView(linha(Textos.t("Medidor de FPS"), Textos.t("No canto da tela: quadros por segundo na tela e a velocidade do jogo (100% = velocidade normal)."), swFps));
 
-        // --- Accordion 2: Controls & Dynamic HUD
+        // --- Accordion 3: Controls & Dynamic HUD
         LinearLayout c2 = criaAcordeon(cont, Textos.t("CONTROLES NA TELA") + " & HUD", false);
         final String[] ctlVal = { AjustesMGS2.CONTROLES_AUTO, AjustesMGS2.CONTROLES_SEMPRE, AjustesMGS2.CONTROLES_NUNCA };
         c2.addView(linha(Textos.t("Mostrar"), Textos.t("Automático esconde os botões quando um controle Bluetooth ou USB está ligado."),
@@ -658,35 +681,6 @@ final class TelaAjustes {
             c2.addView(linha("HUD Layout Editor", "Drag, resize, and customize on-screen button positions.", btnEditor));
         }
 
-        // --- Accordion 3: Localization Mod
-        LinearLayout cLoc = criaAcordeon(cont, "LOCALIZATION MOD (ARABIC)", true);
-        final Switch swLoc = new Switch(a);
-        swLoc.setChecked(temPatchAtivo(a));
-        swLoc.getThumbDrawable().setTint(VERDE);
-        swLoc.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
-            @Override public void onCheckedChanged(android.widget.CompoundButton b, boolean v) {
-                if (!alternaPatch(a, v)) {
-                    b.setChecked(temPatchAtivo(a));
-                }
-                if (statusLoc != null) {
-                    statusLoc.setText(textoLoc(a));
-                    statusLoc.setTextColor(temPatchAtivo(a) ? VERDE : AVISO);
-                }
-                if (statusHeader != null) statusHeader.setText(statusDados(a));
-            }
-        });
-        statusLoc = texto(textoLoc(a), 12, temPatchAtivo(a) ? VERDE : AVISO, false);
-        LinearLayout lLocToggle = linha("Enable Arabic Patch (_bp)", null, swLoc);
-        ((LinearLayout) lLocToggle.getChildAt(0)).addView(statusLoc);
-        cLoc.addView(lLocToggle);
-        cLoc.addView(divisoria());
-
-        TextView btnImportPatch = botao("Import ZIP", false);
-        btnImportPatch.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { pedeImportPatch(a); }
-        });
-        cLoc.addView(linha("Import mgs2_ar_patch.zip", "Extracts Arabic subtitles & textures directly into files/.", btnImportPatch));
-
         // --- Accordion 4: Frame Generation (LSFG)
         LinearLayout c3 = criaAcordeon(cont, Textos.t("GERAÇÃO DE QUADROS (LSFG)"), false);
         c3.addView(linha(Textos.t("Geração de quadros"), Textos.t("Cria um quadro intermediário entre cada quadro do jogo: 60 viram 120 sem acelerar o jogo. Usa os shaders do Lossless Scaling (Steam) e acrescenta cerca de 1 quadro de atraso no controle."),
@@ -730,7 +724,7 @@ final class TelaAjustes {
         LinearLayout barra = new LinearLayout(a);
         barra.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
         barra.setBackgroundColor(0xF5050908);
-        barra.setPadding(dp(18), dp(10), dp(18), dp(14));
+        barra.setPadding(dp(16), dp(10), dp(16), dp(14));
 
         if (acoes != null) {
             TextView btnSalvar = botao(Textos.t("Salvar"), false);
