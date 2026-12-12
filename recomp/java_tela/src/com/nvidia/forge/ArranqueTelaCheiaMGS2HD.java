@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.hardware.input.InputManager;
@@ -25,15 +26,12 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 
 /**
- * MGS2 HD Android Wrapper Entrypoint (styled after mgs_TS WrapperLauncherActivity,
- * using the MGS2 Codec Cyan-Green tactical palette).
+ * MGS2 HD Android Wrapper Entrypoint (Portrait Launcher, Landscape HUD Editor & Gameplay).
  */
 public class ArranqueTelaCheiaMGS2HD extends Activity {
     private static boolean registrado;
     private static final String SPLASH = "com.nvidia.forge.NvidiaSplashVideoActivity";
     private static final String JOGO = "com.nvidia.forge.MainActivity";
-
-    // ------------------------------------------------------------ fullscreen
 
     static void telaCheia(Activity a) {
         Window w = a.getWindow();
@@ -67,8 +65,6 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
         View raiz = a.findViewById(android.R.id.content);
         if (raiz != null) raiz.setBackgroundColor(Color.BLACK);
     }
-
-    // ------------------------------------------------ in-game touch controls
 
     private static ControleNaTela sobreposto;
     private static InputManager.InputDeviceListener ouvinte;
@@ -155,8 +151,6 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
         });
     }
 
-    // --------------------------------------------------------- launcher screen
-
     private float dens;
     private boolean noMenu = true;
 
@@ -185,6 +179,7 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
     protected void onCreate(Bundle b) {
         registra(getApplication());
         super.onCreate(b);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         telaCheia(this);
         dens = getResources().getDisplayMetrics().density;
         AjustesMGS2.gravaNativo(this);
@@ -193,6 +188,7 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
 
     private void montaMenu() {
         noMenu = true;
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         setContentView(TelaAjustes.montaLauncher(this, new TelaAjustes.AcoesWrapper() {
             @Override public void aoJogar() { jogar(); }
             @Override public void aoEditarHud() { abreEditor(); }
@@ -323,6 +319,8 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
                 TelaAjustes.exportaSave(this, dados.getData());
             } else if (pedido == TelaAjustes.PEDIDO_IMPORT_SAVE) {
                 TelaAjustes.importaSave(this, dados.getData());
+            } else if (pedido == TelaAjustes.PEDIDO_IMPORT_PATCH) {
+                TelaAjustes.importaPatch(this, dados.getData());
             }
         }
         imersivo(getWindow().getDecorView());
@@ -336,6 +334,7 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
 
     private void abreEditor() {
         noMenu = false;
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         final FrameLayout ed = new FrameLayout(this);
         ed.setBackgroundColor(TelaAjustes.FUNDO);
         final ControleNaTela ctl = new ControleNaTela(this, true);

@@ -31,10 +31,9 @@ import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 /**
- * MGS2 Tactical Wrapper Launcher & Settings (adapted from mgs_TS WrapperLauncherActivity).
- * Theme: MGS2 Codec Cyan-Green / Deep Tactical Slate.
- * Supports collapsible accordion cards, Dynamic HUD toggle, HUD Editor trigger,
- * Lossless.dll import, and Save Data Export/Import.
+ * MGS2 Tactical Wrapper Launcher & Settings (Portrait-friendly, MGS2 Codec Cyan-Green theme).
+ * Includes: Video/Performance, Controls & Dynamic HUD, Localization Mod (_bp toggle & zip import),
+ * Frame Generation (LSFG), and Data & Saves Export/Import.
  */
 final class TelaAjustes {
     // MGS2 Codec Tactical Palette
@@ -42,8 +41,8 @@ final class TelaAjustes {
     static final int CARTAO        = 0xF00D1514;
     static final int ELEVADO       = 0xFF13201E;
     static final int BORDA         = 0xFF1E3833;
-    static final int VERDE         = 0xFF2EE6A8; // MGS2 Codec Cyan-Green primary
-    static final int VERDE_HEADER  = 0xFF146B53; // Tactical header bar
+    static final int VERDE         = 0xFF2EE6A8;
+    static final int VERDE_HEADER  = 0xFF146B53;
     static final int VERDE_ESCURO  = 0xFF13332B;
     static final int VERDE_BOTAO   = 0xFF22B888;
     static final int TEXTO         = 0xFFE8F2EF;
@@ -60,19 +59,21 @@ final class TelaAjustes {
     private final float dens;
     private final boolean estreita;
 
-    // Editable settings
     private int fps;
     private boolean esticar, vibrar, medidor, pulo, dynamicHud;
     private String controles;
     private int opacidade;
     private int lsfg, lsfgFluxo;
 
-    static final int PEDIDO_DLL         = 0x4c53;
-    static final int PEDIDO_EXPORT_SAVE = 0x4c54;
-    static final int PEDIDO_IMPORT_SAVE = 0x4c55;
+    static final int PEDIDO_DLL          = 0x4c53;
+    static final int PEDIDO_EXPORT_SAVE  = 0x4c54;
+    static final int PEDIDO_IMPORT_SAVE  = 0x4c55;
+    static final int PEDIDO_IMPORT_PATCH = 0x4c56;
 
     private static TextView statusDll;
     private static TextView statusSave;
+    private static TextView statusLoc;
+    private static TextView statusHeader;
 
     static String textoDll(Activity a) {
         return AjustesMGS2.temDll(a)
@@ -114,7 +115,115 @@ final class TelaAjustes {
         }
     }
 
-    // ---- Save Data Export / Import (zip of files/savedata or save files)
+    // ---- Localization Mod (_bp toggle & mgs2_ar_patch.zip import)
+
+    private static File pastaBp(Activity a) {
+        File files = a.getExternalFilesDir(null);
+        return files == null ? null : new File(files, "_bp");
+    }
+
+    private static File pastaBpDesativada(Activity a) {
+        File files = a.getExternalFilesDir(null);
+        return files == null ? null : new File(files, "_bp_disabled");
+    }
+
+    static boolean temPatchAtivo(Activity a) {
+        File bp = pastaBp(a);
+        return bp != null && bp.isDirectory();
+    }
+
+    static boolean temPatchDesativado(Activity a) {
+        File bpd = pastaBpDesativada(a);
+        return bpd != null && bpd.isDirectory();
+    }
+
+    static String textoLoc(Activity a) {
+        if (temPatchAtivo(a)) return "Arabic Patch: ACTIVE (_bp/ enabled)";
+        if (temPatchDesativado(a)) return "Arabic Patch: DISABLED (_bp_disabled/ — English active)";
+        return "Arabic Patch: Not installed in files/_bp/ yet";
+    }
+
+    static boolean alternaPatch(Activity a, boolean ativar) {
+        File bp = pastaBp(a);
+        File bpd = pastaBpDesativada(a);
+        if (bp == null || bpd == null) return false;
+        if (ativar) {
+            if (bp.isDirectory()) return true;
+            if (bpd.isDirectory()) return bpd.renameTo(bp);
+            Toast.makeText(a, "No _bp_disabled folder found. Import mgs2_ar_patch.zip first.", Toast.LENGTH_LONG).show();
+            return false;
+        } else {
+            if (bpd.isDirectory()) return true;
+            if (bp.isDirectory()) return bp.renameTo(bpd);
+            return false;
+        }
+    }
+
+    static void pedeImportPatch(Activity a) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("application/zip");
+        try { a.startActivityForResult(i, PEDIDO_IMPORT_PATCH); }
+        catch (Exception e) { Toast.makeText(a, "File picker error: " + e.getMessage(), Toast.LENGTH_LONG).show(); }
+    }
+
+    static void importaPatch(final Activity a, final Uri uri) {
+        final File files = a.getExternalFilesDir(null);
+        if (files == null) return;
+        Toast.makeText(a, "Importing localization patch...", Toast.LENGTH_SHORT).show();
+        new Thread(new Runnable() {
+            @Override public void run() {
+                int count = 0;
+                String err = null;
+                try (InputStream is = a.getContentResolver().openInputStream(uri);
+                     ZipInputStream zis = new ZipInputStream(is)) {
+                    byte[] buf = new byte[32768];
+                    ZipEntry ze;
+                    String canonicalRoot = files.getCanonicalPath() + File.separator;
+                    while ((ze = zis.getNextEntry()) != null) {
+                        if (ze.isDirectory()) continue;
+                        String name = ze.getName();
+                        while (name.startsWith("/")) name = name.substring(1);
+                        if (name.isEmpty()) continue;
+                        File out = new File(files, name);
+                        if (!out.getCanonicalPath().startsWith(canonicalRoot)) continue;
+                        File parent = out.getParentFile();
+                        if (parent != null && !parent.exists()) {
+                            parent.mkdirs();
+                            if (parent != null) { parent.setReadable(true, false); parent.setExecutable(true, false); }
+                        }
+                        try (FileOutputStream fos = new FileOutputStream(out)) {
+                            int r;
+                            while ((r = zis.read(buf)) > 0) fos.write(buf, 0, r);
+                        }
+                        out.setReadable(true, false);
+                        out.setWritable(true, false);
+                        count++;
+                    }
+                } catch (Exception e) {
+                    err = e.getMessage();
+                }
+                final int finalCount = count;
+                final String finalErr = err;
+                a.runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (finalErr != null) {
+                            Toast.makeText(a, "Patch import failed: " + finalErr, Toast.LENGTH_LONG).show();
+                        } else {
+                            Toast.makeText(a, "Imported " + finalCount + " patch file(s)!", Toast.LENGTH_LONG).show();
+                        }
+                        if (statusLoc != null) {
+                            statusLoc.setText(textoLoc(a));
+                            statusLoc.setTextColor(temPatchAtivo(a) ? VERDE : AVISO);
+                        }
+                        if (statusHeader != null) statusHeader.setText(statusDados(a));
+                    }
+                });
+            }
+        }, "MGS2-ImportPatch").start();
+    }
+
+    // ---- Save Data Export / Import
 
     private static File pastaSaves(Activity a) {
         File files = a.getExternalFilesDir(null);
@@ -248,8 +357,6 @@ final class TelaAjustes {
         return new TelaAjustes(a).constroi(aoSair, null);
     }
 
-    // ------------------------------------------------------------ visual helpers
-
     static GradientDrawable caixa(int cor, int borda, float raio, float dens) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(cor);
@@ -274,7 +381,6 @@ final class TelaAjustes {
         return v;
     }
 
-    /** Collapsible Accordion Card matching mgs_TS WrapperLauncherActivity */
     private LinearLayout criaAcordeon(LinearLayout parent, final String titulo, boolean abertoInicial) {
         LinearLayout card = new LinearLayout(a);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -343,7 +449,7 @@ final class TelaAjustes {
             final int k = i;
             TextView b = texto(opcoes[i], 13.5f, TEXTO, true);
             b.setGravity(Gravity.CENTER);
-            b.setPadding(dp(14), dp(8), dp(14), dp(8));
+            b.setPadding(dp(12), dp(8), dp(12), dp(8));
             b.setMinWidth(dp(estreita ? 0 : 78));
             b.setFocusable(true);
             b.setClickable(true);
@@ -376,8 +482,8 @@ final class TelaAjustes {
         b.setAllCaps(true);
         b.setLetterSpacing(0.10f);
         b.setGravity(Gravity.CENTER);
-        b.setPadding(dp(22), dp(11), dp(22), dp(11));
-        b.setMinWidth(dp(116));
+        b.setPadding(dp(20), dp(11), dp(20), dp(11));
+        b.setMinWidth(dp(106));
         StateListDrawable st = new StateListDrawable();
         st.addState(new int[] { android.R.attr.state_pressed }, caixa(principal ? VERDE_BOTAO : VERDE_ESCURO, VERDE, 8, dens));
         st.addState(new int[] { android.R.attr.state_focused }, caixa(principal ? VERDE : VERDE_ESCURO, 0xFFFFFFFF, 8, dens));
@@ -404,16 +510,13 @@ final class TelaAjustes {
         AjustesMGS2.gravaNativo(a);
     }
 
-    private String statusDados() {
+    static String statusDados(Activity a) {
         boolean obbOk = ExtratorObb.pronto(a);
-        File files = a.getExternalFilesDir(null);
-        boolean arOk = files != null && (new File(files, "_bp").isDirectory() || new File(files, "mgs2_ar_patch.zip").exists());
         String s1 = obbOk ? "Game Data: Ready" : "Game Data: OBB extraction needed";
-        String s2 = arOk ? "Arabic Patch: Detected" : "Arabic Patch: Standard";
+        String s2 = temPatchAtivo(a) ? "Arabic Mod: Active"
+                : temPatchDesativado(a) ? "Arabic Mod: Disabled" : "Arabic Mod: Not Installed";
         return s1 + "   •   " + s2;
     }
-
-    // ------------------------------------------------------------------ screen
 
     private View constroi(final AoSair aoSair, final AcoesWrapper acoes) {
         FrameLayout raiz = new FrameLayout(a);
@@ -432,27 +535,27 @@ final class TelaAjustes {
         coluna.setOrientation(LinearLayout.VERTICAL);
         raiz.addView(coluna, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // 1. MGS2 Tactical Header Bar (matching mgs_TS top banner)
+        // 1. Tactical Header Bar
         LinearLayout headerBar = new LinearLayout(a);
         headerBar.setOrientation(LinearLayout.VERTICAL);
         headerBar.setBackgroundColor(VERDE_HEADER);
-        headerBar.setPadding(dp(20), dp(12), dp(20), dp(10));
-        TextView titleTv = texto("METAL GEAR SOLID 2: SONS OF LIBERTY", 16.5f, 0xFFFFFFFF, true);
-        titleTv.setLetterSpacing(0.07f);
+        headerBar.setPadding(dp(18), dp(22), dp(18), dp(12));
+        TextView titleTv = texto("METAL GEAR SOLID 2: SONS OF LIBERTY", 16f, 0xFFFFFFFF, true);
+        titleTv.setLetterSpacing(0.06f);
         headerBar.addView(titleTv);
         coluna.addView(headerBar);
 
-        // 2. Elevated Sub-Header Badge & Status
+        // 2. Elevated Sub-Header
         LinearLayout subBar = new LinearLayout(a);
         subBar.setOrientation(LinearLayout.VERTICAL);
         subBar.setBackgroundColor(ELEVADO);
-        subBar.setPadding(dp(20), dp(8), dp(20), dp(9));
+        subBar.setPadding(dp(18), dp(9), dp(18), dp(9));
         TextView badgeTv = texto("WRAPPER  •  HD EDITION  •  MGS2 TACTICAL UI", 11.5f, VERDE, true);
-        badgeTv.setLetterSpacing(0.10f);
+        badgeTv.setLetterSpacing(0.09f);
         subBar.addView(badgeTv);
-        TextView statusTv = texto(statusDados(), 12.5f, TEXTO2, false);
-        statusTv.setPadding(0, dp(3), 0, 0);
-        subBar.addView(statusTv);
+        statusHeader = texto(statusDados(a), 12f, TEXTO2, false);
+        statusHeader.setPadding(0, dp(3), 0, 0);
+        subBar.addView(statusHeader);
         coluna.addView(subBar);
 
         View sep = new View(a);
@@ -466,7 +569,7 @@ final class TelaAjustes {
         FrameLayout centro = new FrameLayout(a);
         LinearLayout cont = new LinearLayout(a);
         cont.setOrientation(LinearLayout.VERTICAL);
-        cont.setPadding(dp(16), dp(14), dp(16), dp(16));
+        cont.setPadding(dp(14), dp(12), dp(14), dp(16));
         FrameLayout.LayoutParams lpc = new FrameLayout.LayoutParams(Math.min(dp(780), a.getResources().getDisplayMetrics().widthPixels),
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL);
         centro.addView(cont, lpc);
@@ -555,7 +658,36 @@ final class TelaAjustes {
             c2.addView(linha("HUD Layout Editor", "Drag, resize, and customize on-screen button positions.", btnEditor));
         }
 
-        // --- Accordion 3: Frame Generation (LSFG)
+        // --- Accordion 3: Localization Mod
+        LinearLayout cLoc = criaAcordeon(cont, "LOCALIZATION MOD (ARABIC)", true);
+        final Switch swLoc = new Switch(a);
+        swLoc.setChecked(temPatchAtivo(a));
+        swLoc.getThumbDrawable().setTint(VERDE);
+        swLoc.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(android.widget.CompoundButton b, boolean v) {
+                if (!alternaPatch(a, v)) {
+                    b.setChecked(temPatchAtivo(a));
+                }
+                if (statusLoc != null) {
+                    statusLoc.setText(textoLoc(a));
+                    statusLoc.setTextColor(temPatchAtivo(a) ? VERDE : AVISO);
+                }
+                if (statusHeader != null) statusHeader.setText(statusDados(a));
+            }
+        });
+        statusLoc = texto(textoLoc(a), 12, temPatchAtivo(a) ? VERDE : AVISO, false);
+        LinearLayout lLocToggle = linha("Enable Arabic Patch (_bp)", null, swLoc);
+        ((LinearLayout) lLocToggle.getChildAt(0)).addView(statusLoc);
+        cLoc.addView(lLocToggle);
+        cLoc.addView(divisoria());
+
+        TextView btnImportPatch = botao("Import ZIP", false);
+        btnImportPatch.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { pedeImportPatch(a); }
+        });
+        cLoc.addView(linha("Import mgs2_ar_patch.zip", "Extracts Arabic subtitles & textures directly into files/.", btnImportPatch));
+
+        // --- Accordion 4: Frame Generation (LSFG)
         LinearLayout c3 = criaAcordeon(cont, Textos.t("GERAÇÃO DE QUADROS (LSFG)"), false);
         c3.addView(linha(Textos.t("Geração de quadros"), Textos.t("Cria um quadro intermediário entre cada quadro do jogo: 60 viram 120 sem acelerar o jogo. Usa os shaders do Lossless Scaling (Steam) e acrescenta cerca de 1 quadro de atraso no controle."),
                 segmentado(new String[] { Textos.t("Desligada"), "2x (120)" }, lsfg > 0 ? 1 : 0,
@@ -573,7 +705,7 @@ final class TelaAjustes {
         ((LinearLayout) ld.getChildAt(0)).addView(statusDll);
         c3.addView(ld);
 
-        // --- Accordion 4: Data & Saves
+        // --- Accordion 5: Data & Saves
         LinearLayout c4 = criaAcordeon(cont, "DATA & SAVES", false);
         statusSave = texto(textoSaves(a), 12, TEXTO2, false);
         LinearLayout saveBtns = new LinearLayout(a);
@@ -598,7 +730,7 @@ final class TelaAjustes {
         LinearLayout barra = new LinearLayout(a);
         barra.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
         barra.setBackgroundColor(0xF5050908);
-        barra.setPadding(dp(20), dp(10), dp(20), dp(12));
+        barra.setPadding(dp(18), dp(10), dp(18), dp(14));
 
         if (acoes != null) {
             TextView btnSalvar = botao(Textos.t("Salvar"), false);
