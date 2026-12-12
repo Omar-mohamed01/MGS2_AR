@@ -16,19 +16,29 @@ import java.util.HashMap;
 import java.util.List;
 
 /**
- * Os controles na tela: porte para Java do ControleNaTela.kt do MGR (mesma
- * disposicao do controle do Xbox 360, mesmas imagens oficiais da Microsoft, que
- * aqui vem de assets/controles/ porque o APK do jogo ja tem os recursos
- * compilados). O toque vira bits do XInput em ControleMGS2.
- *
- * Multitoque: cada dedo e seguido pelo identificador, nao pela ordem.
- * No editor (editando = true): arrastar move, pinca redimensiona, nada vai ao jogo.
+ * MGS2 Dynamic HUD & Touch Controls (adapted from mgs_TS WrapperMgsHudOverlay).
+ * Supports 5 context-aware modes:
+ *   0: EXPLORATION, 1: ARMED_AIM, 2: WALL_HANG, 3: CODEC_MENU, 4: CUTSCENE
+ * plus Static mode when Dynamic HUD is disabled.
  */
 public class ControleNaTela extends View {
 
     public static final int OPACIDADE_PADRAO = 62;
     public static final String[] NOMES = { "A", "B", "X", "Y", "LB", "RB", "LT", "RT", "START", "BACK",
             "L3", "R3", "DPAD", "ANALOG_E", "ANALOG_D" };
+
+    public static final int MODE_EXPLORE  = 0;
+    public static final int MODE_AIM      = 1;
+    public static final int MODE_WALL     = 2;
+    public static final int MODE_CODEC    = 3;
+    public static final int MODE_CUTSCENE = 4;
+
+    private static native int nativeGetHudMode();
+    private static boolean hudLibOk = false;
+    static {
+        try { System.loadLibrary("mgs2_hud"); hudLibOk = true; }
+        catch (Throwable ignored) { }
+    }
 
     public static String rotulo(String n) {
         switch (n) {
@@ -42,10 +52,15 @@ public class ControleNaTela extends View {
     }
 
     private static final class Area {
-        final String nome; final Bitmap bitmap; final int bit; final Boolean gatilhoEsquerdo;
+        final String nome;
+        final Bitmap fallback;
+        final int bit;
+        final Boolean gatilhoEsquerdo;
         final RectF caixa = new RectF();
         int dedo = -1;
-        Area(String n, Bitmap b, int bit, Boolean g) { nome = n; bitmap = b; this.bit = bit; gatilhoEsquerdo = g; }
+        Area(String n, Bitmap b, int bit, Boolean g) {
+            nome = n; fallback = b; this.bit = bit; gatilhoEsquerdo = g;
+        }
     }
 
     private static final class Personal {
@@ -53,7 +68,11 @@ public class ControleNaTela extends View {
     }
 
     public final boolean editando;
+    private final boolean dynamicEnabled;
+    private int hudMode = MODE_EXPLORE;
+
     private final List<Area> areas = new ArrayList<>();
+    private final HashMap<String, Bitmap> iconCache = new HashMap<>();
     private final Bitmap dpad, dpadCima, dpadBaixo, dpadEsq, dpadDir;
     private int dpadFace = 0;
     private final RectF caixaDpad = new RectF(), caixaAnalogE = new RectF(), caixaAnalogD = new RectF();
@@ -73,11 +92,29 @@ public class ControleNaTela extends View {
     private final float dens;
     private boolean vibrar;
 
+    private final Runnable pollTask = new Runnable() {
+        @Override public void run() {
+            if (!editando && dynamicEnabled && hudLibOk && getVisibility() == VISIBLE) {
+                int m = MODE_EXPLORE;
+                try { m = nativeGetHudMode(); } catch (Throwable ignored) { }
+                if (m < 0 || m > MODE_CUTSCENE) m = MODE_EXPLORE;
+                if (m != hudMode) {
+                    hudMode = m;
+                    liberaOcultos();
+                    invalidate();
+                }
+            }
+            if (!editando && dynamicEnabled) postDelayed(this, 80);
+        }
+    };
+
     public ControleNaTela(Context ctx, boolean editando) {
         super(ctx);
         this.editando = editando;
+        this.dynamicEnabled = !editando && AjustesMGS2.dynamicHud(ctx);
         dens = getResources().getDisplayMetrics().density;
         p.setFilterBitmap(true);
+
         areas.add(new Area("A", bm("pad_a"), ControleMGS2.A, null));
         areas.add(new Area("B", bm("pad_b"), ControleMGS2.B, null));
         areas.add(new Area("X", bm("pad_x"), ControleMGS2.X, null));
@@ -88,21 +125,135 @@ public class ControleNaTela extends View {
         areas.add(new Area("RT", bm("pad_rt"), 0, Boolean.FALSE));
         areas.add(new Area("START", bm("pad_start"), ControleMGS2.START, null));
         areas.add(new Area("BACK", bm("pad_back"), ControleMGS2.BACK, null));
-        areas.add(new Area("L3", bm("pad_l3"), ControleMGS2.ANALOG_E, null));   // apertar o analogico
+        areas.add(new Area("L3", bm("pad_l3"), ControleMGS2.ANALOG_E, null));
         areas.add(new Area("R3", bm("pad_r3"), ControleMGS2.ANALOG_D, null));
-        dpad = bm("pad_dpad"); dpadCima = bm("pad_dpad_cima"); dpadBaixo = bm("pad_dpad_baixo");
-        dpadEsq = bm("pad_dpad_esq"); dpadDir = bm("pad_dpad_dir");
+
+        Bitmap mDpad = bm("mgs_dpad");
+        dpad = mDpad != null ? mDpad : bm("pad_dpad");
+        Bitmap mUp = bm("mgs_dpad_up"); dpadCima = mUp != null ? mUp : bm("pad_dpad_cima");
+        Bitmap mDn = bm("mgs_dpad_down"); dpadBaixo = mDn != null ? mDn : bm("pad_dpad_baixo");
+        Bitmap mLf = bm("mgs_dpad_left"); dpadEsq = mLf != null ? mLf : bm("pad_dpad_esq");
+        Bitmap mRt = bm("mgs_dpad_right"); dpadDir = mRt != null ? mRt : bm("pad_dpad_dir");
+
         vibrar = AjustesMGS2.vibrar(ctx);
         carregar();
     }
 
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (!editando && dynamicEnabled) {
+            removeCallbacks(pollTask);
+            postDelayed(pollTask, 80);
+        }
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        removeCallbacks(pollTask);
+        super.onDetachedFromWindow();
+    }
+
     private Bitmap bm(String n) {
+        if (iconCache.containsKey(n)) return iconCache.get(n);
+        Bitmap b = null;
         try {
             InputStream in = getContext().getAssets().open("controles/" + n + ".png");
-            Bitmap b = BitmapFactory.decodeStream(in);
+            b = BitmapFactory.decodeStream(in);
             in.close();
-            return b;
-        } catch (Exception e) { return null; }
+        } catch (Exception ignored) { }
+        iconCache.put(n, b);
+        return b;
+    }
+
+    private boolean isVisivel(String nome) {
+        if (editando || !dynamicEnabled) return true;
+        switch (hudMode) {
+            case MODE_CUTSCENE:
+                return "START".equals(nome);
+            case MODE_CODEC:
+                return "DPAD".equals(nome) || "ANALOG_E".equals(nome)
+                        || "A".equals(nome) || "B".equals(nome) || "Y".equals(nome)
+                        || "LB".equals(nome) || "RB".equals(nome)
+                        || "START".equals(nome) || "BACK".equals(nome);
+            case MODE_WALL:
+                return "ANALOG_E".equals(nome)
+                        || "A".equals(nome) || "B".equals(nome) || "Y".equals(nome)
+                        || "LB".equals(nome) || "RB".equals(nome) || "START".equals(nome);
+            case MODE_AIM:
+                return !"DPAD".equals(nome) && !"B".equals(nome) && !"BACK".equals(nome);
+            case MODE_EXPLORE:
+            default:
+                return !"DPAD".equals(nome);
+        }
+    }
+
+    private Bitmap iconePara(Area a, boolean apertado) {
+        String key = null;
+        switch (a.nome) {
+            case "A":
+                if (hudMode == MODE_CODEC) key = "mgs_a_ok";
+                else if (hudMode == MODE_WALL) key = "mgs_x_drop";
+                else key = "mgs_x_crouch";
+                break;
+            case "B":
+                if (hudMode == MODE_CODEC) key = "mgs_b_back";
+                else if (hudMode == MODE_WALL) key = "mgs_b_knock";
+                else key = "mgs_b_cqc";
+                break;
+            case "X":
+                key = "mgs_a_fire";
+                break;
+            case "Y":
+                if (hudMode == MODE_CODEC) key = "mgs_y_skip_call";
+                else if (hudMode == MODE_WALL) key = "mgs_y_climb";
+                else key = "mgs_y_action";
+                break;
+            case "LB":
+                key = (hudMode == MODE_AIM || hudMode == MODE_WALL) ? "mgs_l_peek" : "mgs_l_item";
+                break;
+            case "RB":
+                key = (hudMode == MODE_AIM || hudMode == MODE_WALL) ? "mgs_r_peek" : "mgs_r_wep";
+                break;
+            case "LT":
+                key = "mgs_r_zoom";
+                break;
+            case "RT":
+                key = "mgs_z_fps";
+                break;
+            case "START":
+                key = (hudMode == MODE_CUTSCENE) ? "mgs_skip" : "mgs_pause";
+                break;
+            case "BACK":
+                key = "mgs_codec";
+                break;
+        }
+        if (key != null) {
+            Bitmap b = bm(apertado ? key + "_pressed" : key);
+            if (b != null) return b;
+            b = bm(key);
+            if (b != null) return b;
+        }
+        return a.fallback;
+    }
+
+    private void liberaOcultos() {
+        for (Area a : areas) {
+            if (a.dedo >= 0 && !isVisivel(a.nome)) {
+                a.dedo = -1;
+                if (a.gatilhoEsquerdo != null) ControleMGS2.gatilho(a.gatilhoEsquerdo, 0f);
+                else ControleMGS2.botao(a.bit, false);
+            }
+        }
+        if (dedoDpad >= 0 && !isVisivel("DPAD")) {
+            dedoDpad = -1; dpadFace = 0;
+            ControleMGS2.botao(ControleMGS2.ESQUERDA, false);
+            ControleMGS2.botao(ControleMGS2.DIREITA, false);
+            ControleMGS2.botao(ControleMGS2.CIMA, false);
+            ControleMGS2.botao(ControleMGS2.BAIXO, false);
+        }
+        if (dedoAnalogD >= 0 && !isVisivel("ANALOG_D")) {
+            dedoAnalogD = -1; analogDx = 0f; analogDy = 0f;
+            ControleMGS2.analogico(false, 0f, 0f);
+        }
     }
 
     private float dp(float v) { return v * dens; }
@@ -116,8 +267,6 @@ public class ControleNaTela extends View {
         for (Area a : areas) if (a.nome.equals(n)) return a.caixa;
         return new RectF();
     }
-
-    // ------------------------------------------------ disposicao do usuario
 
     public float escalaGeral() { return escalaGeral; }
     public void setEscalaGeral(float v) { escalaGeral = Math.max(0.5f, Math.min(2f, v)); aplicar(); invalidate(); }
@@ -189,11 +338,10 @@ public class ControleNaTela extends View {
         posicionar(l, a);
     }
 
-    /** Disposicao do controle do Xbox 360 visto de cima (a mesma do MGR). */
     private void posicionar(float L, float A) {
         float m = dp(16f);
-        float analog = dp(76f), cruz = dp(70f), botao = dp(38f);
-        float ombroL = dp(70f), ombroA = dp(28f), gatL = dp(40f), gatA = dp(56f), menu = dp(30f), clique = dp(34f);
+        float analog = dp(76f), cruz = dp(70f), botao = dp(42f);
+        float ombroL = dp(70f), ombroA = dp(30f), gatL = dp(44f), gatA = dp(52f), menu = dp(34f), clique = dp(34f);
 
         pos("LT", m + dp(10f), m, gatL, gatA);
         pos("LB", m, m + gatA + dp(6f), ombroL, ombroA);
@@ -206,14 +354,13 @@ public class ControleNaTela extends View {
 
         float cxd = L - m - dp(62f);
         float cyd = A - m - analog - dp(16f) - dp(50f);
-        pos("Y", cxd - botao / 2, cyd - dp(32f) - botao / 2, botao, botao);
-        pos("A", cxd - botao / 2, cyd + dp(32f) - botao / 2, botao, botao);
-        pos("X", cxd - dp(34f) - botao / 2, cyd - botao / 2, botao, botao);
-        pos("B", cxd + dp(34f) - botao / 2, cyd - botao / 2, botao, botao);
+        pos("Y", cxd - botao / 2, cyd - dp(34f) - botao / 2, botao, botao);
+        pos("A", cxd - botao / 2, cyd + dp(34f) - botao / 2, botao, botao);
+        pos("X", cxd - dp(36f) - botao / 2, cyd - botao / 2, botao, botao);
+        pos("B", cxd + dp(36f) - botao / 2, cyd - botao / 2, botao, botao);
 
         caixaAnalogD.set(L - m - analog - dp(28f), A - m - analog, L - m - dp(28f), A - m);
 
-        // L3/R3 ao lado de cada analogico, por dentro (do lado do centro da tela), na altura do meio dele
         pos("L3", caixaAnalogE.right + dp(10f), caixaAnalogE.centerY() - clique / 2, clique, clique);
         pos("R3", caixaAnalogD.left - dp(10f) - clique, caixaAnalogD.centerY() - clique / 2, clique, clique);
 
@@ -227,8 +374,6 @@ public class ControleNaTela extends View {
 
     private void pos(String nome, float x, float y, float w, float h) { caixa(nome).set(x, y, x + w, y + h); }
 
-    // ------------------------------------------------------------- desenho
-
     private void desenhar(Canvas c, Bitmap b, RectF r, boolean apertado) {
         if (b == null) return;
         p.setAlpha(apertado ? 255 : Math.max(0, Math.min(255, opacidade * 255 / 100)));
@@ -237,11 +382,16 @@ public class ControleNaTela extends View {
     }
 
     @Override protected void onDraw(Canvas c) {
-        for (Area a : areas) desenhar(c, a.bitmap, a.caixa, a.dedo >= 0);
-        Bitmap face = dpadFace == 1 ? dpadCima : dpadFace == 2 ? dpadBaixo : dpadFace == 3 ? dpadEsq : dpadFace == 4 ? dpadDir : dpad;
-        desenhar(c, face, caixaDpad, dedoDpad >= 0);
-        analogico(c, caixaAnalogE, analogEx, analogEy, dedoAnalogE >= 0);
-        analogico(c, caixaAnalogD, analogDx, analogDy, dedoAnalogD >= 0);
+        for (Area a : areas) {
+            if (!isVisivel(a.nome)) continue;
+            desenhar(c, iconePara(a, a.dedo >= 0), a.caixa, a.dedo >= 0);
+        }
+        if (isVisivel("DPAD")) {
+            Bitmap face = dpadFace == 1 ? dpadCima : dpadFace == 2 ? dpadBaixo : dpadFace == 3 ? dpadEsq : dpadFace == 4 ? dpadDir : dpad;
+            desenhar(c, face, caixaDpad, dedoDpad >= 0);
+        }
+        if (isVisivel("ANALOG_E")) analogico(c, caixaAnalogE, analogEx, analogEy, dedoAnalogE >= 0);
+        if (isVisivel("ANALOG_D")) analogico(c, caixaAnalogD, analogDx, analogDy, dedoAnalogD >= 0);
         if (editando) molduras(c);
     }
 
@@ -251,7 +401,7 @@ public class ControleNaTela extends View {
             RectF r = caixa(n);
             boolean sel = n.equals(selecionado);
             pm.setStrokeWidth(dp(sel ? 2.5f : 1f));
-            pm.setColor(sel ? 0xFF4FC3F7 : 0x66FFFFFF);
+            pm.setColor(sel ? 0xFF2EE6A8 : 0x66FFFFFF);
             c.drawRoundRect(r, dp(6f), dp(6f), pm);
             if (sel) {
                 pm.setStyle(Paint.Style.FILL);
@@ -267,7 +417,6 @@ public class ControleNaTela extends View {
 
     private int alfa(int base, float a) { return (Math.max(0, Math.min(255, (int) (base * a))) << 24); }
 
-    /** O analogico, desenhado: mascara escura, aro claro e o manipulo que segue o dedo. */
     private void analogico(Canvas c, RectF r, float dx, float dy, boolean ativo) {
         float cx = r.centerX(), cy = r.centerY();
         float raio = Math.min(r.width(), r.height()) / 2f;
@@ -278,28 +427,25 @@ public class ControleNaTela extends View {
         c.drawCircle(cx, cy, raio, p);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(dp(1.6f));
-        p.setColor(alfa(120, a) | 0xCFD6DD);
+        p.setColor(alfa(140, a) | 0x2EE6A8);
         c.drawCircle(cx, cy, raio - dp(1f), p);
         float passeio = raio * 0.40f;
         float kx = cx + dx * passeio, ky = cy + dy * passeio, raioK = raio * 0.52f;
         p.setStyle(Paint.Style.FILL);
-        p.setColor(alfa(150, a) | 0x20262E);
+        p.setColor(alfa(160, a) | 0x13201E);
         c.drawCircle(kx, ky, raioK, p);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(dp(1.4f));
-        p.setColor(alfa(190, a) | 0xE6ECF2);
+        p.setColor(alfa(200, a) | 0x2EE6A8);
         c.drawCircle(kx, ky, raioK - dp(0.8f), p);
         p.setStyle(Paint.Style.FILL);
     }
-
-    // -------------------------------------------------------------- toque
 
     private boolean acerta(RectF r, float x, float y) {
         float f = dp(8f);
         return x >= r.left - f && x <= r.right + f && y >= r.top - f && y <= r.bottom + f;
     }
 
-    // editor
     private int dedoArrasto = -1;
     private float arrDx, arrDy;
     private boolean pincando;
@@ -389,15 +535,17 @@ public class ControleNaTela extends View {
     private void toque() { if (vibrar) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); }
 
     private void pegar(int dedo, float x, float y) {
-        if (acerta(caixaDpad, x, y)) { dedoDpad = dedo; cruzeta(x, y); toque(); return; }
-        if (acerta(caixaAnalogE, x, y)) { dedoAnalogE = dedo; mover(dedo, x, y); return; }
-        if (acerta(caixaAnalogD, x, y)) { dedoAnalogD = dedo; mover(dedo, x, y); return; }
-        for (Area a : areas) if (acerta(a.caixa, x, y) && a.dedo < 0) {
-            a.dedo = dedo;
-            if (a.gatilhoEsquerdo != null) ControleMGS2.gatilho(a.gatilhoEsquerdo, 1f);
-            else ControleMGS2.botao(a.bit, true);
-            toque();
-            return;
+        if (isVisivel("DPAD") && acerta(caixaDpad, x, y)) { dedoDpad = dedo; cruzeta(x, y); toque(); return; }
+        if (isVisivel("ANALOG_E") && acerta(caixaAnalogE, x, y)) { dedoAnalogE = dedo; mover(dedo, x, y); return; }
+        if (isVisivel("ANALOG_D") && acerta(caixaAnalogD, x, y)) { dedoAnalogD = dedo; mover(dedo, x, y); return; }
+        for (Area a : areas) {
+            if (isVisivel(a.nome) && acerta(a.caixa, x, y) && a.dedo < 0) {
+                a.dedo = dedo;
+                if (a.gatilhoEsquerdo != null) ControleMGS2.gatilho(a.gatilhoEsquerdo, 1f);
+                else ControleMGS2.botao(a.bit, true);
+                toque();
+                return;
+            }
         }
     }
 
@@ -416,7 +564,6 @@ public class ControleNaTela extends View {
 
     private static float clamp(float v) { return Math.max(-1f, Math.min(1f, v)); }
 
-    /** Mantem o vetor dentro do circulo (na diagonal o quadrado daria 1,41). */
     private void limitar(boolean esquerdo) {
         float x = esquerdo ? analogEx : analogDx, y = esquerdo ? analogEy : analogDy;
         float m = (float) Math.hypot(x, y);

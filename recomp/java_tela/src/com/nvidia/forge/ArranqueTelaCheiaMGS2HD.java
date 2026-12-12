@@ -24,29 +24,14 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
-import android.widget.Toast;
-import java.io.File;
 
 /**
- * MGS2 HD Android Wrapper Entrypoint (Portrait Launcher + 1-Tap RAM Snapshot Helper).
+ * MGS2 HD Android Wrapper Entrypoint (Clean Portrait Launcher + Dynamic HUD Gameplay).
  */
 public class ArranqueTelaCheiaMGS2HD extends Activity {
     private static boolean registrado;
     private static final String SPLASH = "com.nvidia.forge.NvidiaSplashVideoActivity";
     private static final String JOGO = "com.nvidia.forge.MainActivity";
-
-    private static boolean hudLibLoaded = false;
-    private static native boolean nativeDumpRam(String outPath);
-
-    private static void ensureHudLib() {
-        if (hudLibLoaded) return;
-        try {
-            System.loadLibrary("mgs2_hud");
-            hudLibLoaded = true;
-        } catch (Throwable t) {
-            android.util.Log.w("MGS2-HUD", "mgs2_hud load failed: " + t);
-        }
-    }
 
     static void telaCheia(Activity a) {
         Window w = a.getWindow();
@@ -82,14 +67,6 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
     }
 
     private static ControleNaTela sobreposto;
-    private static TextView snapBtn;
-    private static int snapStep = 0;
-    private static final String[] SNAP_NAMES = {
-        "01_menu", "02_cutscene", "03_explore", "04_aim_fps", "05_codec"
-    };
-    private static final String[] SNAP_LABELS = {
-        "SNAP 1/5: MENU", "SNAP 2/5: CUTSCENE", "SNAP 3/5: EXPLORE", "SNAP 4/5: AIM/FPS", "SNAP 5/5: CODEC"
-    };
     private static InputManager.InputDeviceListener ouvinte;
 
     static void atualizaControles(Activity a) {
@@ -104,68 +81,19 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
 
     static void poeControles(final Activity a) {
         if (sobreposto != null && sobreposto.getContext() == a) { atualizaControles(a); return; }
-        if (!AjustesMGS2.CONTROLES_NUNCA.equals(AjustesMGS2.controles(a))) {
-            sobreposto = new ControleNaTela(a, false);
-            a.addContentView(sobreposto, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            InputManager im = (InputManager) a.getSystemService(Context.INPUT_SERVICE);
-            if (im != null && ouvinte == null) {
-                ouvinte = new InputManager.InputDeviceListener() {
-                    @Override public void onInputDeviceAdded(int id) { atualizaControles(a); }
-                    @Override public void onInputDeviceRemoved(int id) { atualizaControles(a); }
-                    @Override public void onInputDeviceChanged(int id) { atualizaControles(a); }
-                };
-                im.registerInputDeviceListener(ouvinte, new Handler(Looper.getMainLooper()));
-            }
-            atualizaControles(a);
+        if (AjustesMGS2.CONTROLES_NUNCA.equals(AjustesMGS2.controles(a))) return;
+        sobreposto = new ControleNaTela(a, false);
+        a.addContentView(sobreposto, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        InputManager im = (InputManager) a.getSystemService(Context.INPUT_SERVICE);
+        if (im != null && ouvinte == null) {
+            ouvinte = new InputManager.InputDeviceListener() {
+                @Override public void onInputDeviceAdded(int id) { atualizaControles(a); }
+                @Override public void onInputDeviceRemoved(int id) { atualizaControles(a); }
+                @Override public void onInputDeviceChanged(int id) { atualizaControles(a); }
+            };
+            im.registerInputDeviceListener(ouvinte, new Handler(Looper.getMainLooper()));
         }
-
-        // 1-Tap RAM Snapshot button for Dynamic HUD address discovery
-        if (snapBtn == null || snapBtn.getContext() != a) {
-            ensureHudLib();
-            float d = a.getResources().getDisplayMetrics().density;
-            snapBtn = new TextView(a);
-            snapBtn.setText(SNAP_LABELS[snapStep % SNAP_LABELS.length]);
-            snapBtn.setTextColor(0xFF04140F);
-            snapBtn.setTextSize(11f);
-            snapBtn.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
-            snapBtn.setBackground(TelaAjustes.caixa(0xDD2EE6A8, 0xFF04140F, 6, d));
-            snapBtn.setPadding((int)(10*d), (int)(5*d), (int)(10*d), (int)(5*d));
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                    Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-            lp.topMargin = (int)(8 * d);
-            a.addContentView(snapBtn, lp);
-            snapBtn.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    if (!hudLibLoaded) {
-                        Toast.makeText(a, "mgs2_hud.so not loaded", Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                    final int idx = snapStep % SNAP_NAMES.length;
-                    final String tag = SNAP_NAMES[idx];
-                    snapBtn.setText("DUMPING...");
-                    new Thread(new Runnable() {
-                        @Override public void run() {
-                            File dir = new File(a.getExternalFilesDir(null), "dumps");
-                            if (!dir.exists()) dir.mkdirs();
-                            final File out = new File(dir, "snap_" + tag + ".bin");
-                            final boolean ok = nativeDumpRam(out.getAbsolutePath());
-                            a.runOnUiThread(new Runnable() {
-                                @Override public void run() {
-                                    if (ok) {
-                                        snapStep = (idx + 1) % SNAP_NAMES.length;
-                                        Toast.makeText(a, "Saved " + out.getName(), Toast.LENGTH_SHORT).show();
-                                    } else {
-                                        Toast.makeText(a, "Dump failed (g_mem not found)", Toast.LENGTH_SHORT).show();
-                                    }
-                                    snapBtn.setText(SNAP_LABELS[snapStep]);
-                                }
-                            });
-                        }
-                    }, "MGS2-Dump").start();
-                }
-            });
-        }
+        atualizaControles(a);
     }
 
     static void taxaDaTela(Activity a) {
@@ -219,7 +147,6 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
             @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
             @Override public void onActivityDestroyed(Activity a) {
                 if (sobreposto != null && sobreposto.getContext() == a) sobreposto = null;
-                if (snapBtn != null && snapBtn.getContext() == a) snapBtn = null;
             }
         });
     }
