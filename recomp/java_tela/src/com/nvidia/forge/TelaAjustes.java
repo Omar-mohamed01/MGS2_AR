@@ -710,13 +710,32 @@ final class TelaAjustes {
         c1.addView(divisoria());
         final String[] resVal = { "854x480", "1280x720", "1600x900", "1920x1080", "2560x1440", "3840x2160" };
         final String[] resLbl = { "480p", "720p", "900p", "1080p", "1440p", "4K" };
-        int resIdx = 1;
+        final String[] resFull = { "480p (854x480)", "720p (1280x720) - Default", "900p (1600x900)", "1080p (1920x1080)", "1440p (2560x1440)", "4K (3840x2160)" };
+        int resIdxInit = 1;
         for (int i = 0; i < resVal.length; i++) {
-            if (resVal[i].equals(resolucao)) { resIdx = i; break; }
+            if (resVal[i].equals(resolucao)) { resIdxInit = i; break; }
         }
-        c1.addView(linha("Resolution (16:9)", "Internal rendering resolution (854x480 to 3840x2160). 720p is default; higher values sharpen 3D graphics but increase GPU load.",
-                segmentado(resLbl, resIdx,
-                        new AoEscolher() { @Override public void escolheu(int i) { resolucao = resVal[i]; } })));
+        final TextView btnRes = botao(resLbl[resIdxInit] + " \u25BE", false);
+        btnRes.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                int sel = 1;
+                for (int i = 0; i < resVal.length; i++) {
+                    if (resVal[i].equals(resolucao)) { sel = i; break; }
+                }
+                new android.app.AlertDialog.Builder(a)
+                        .setTitle("Resolution (16:9)")
+                        .setSingleChoiceItems(resFull, sel, new android.content.DialogInterface.OnClickListener() {
+                            @Override public void onClick(android.content.DialogInterface d, int which) {
+                                resolucao = resVal[which];
+                                btnRes.setText(resLbl[which] + " \u25BE");
+                                d.dismiss();
+                            }
+                        })
+                        .setNegativeButton("Cancel", null)
+                        .show();
+            }
+        });
+        c1.addView(linha("Resolution (16:9)", "Internal rendering resolution (854x480 to 3840x2160). 720p is default; higher values sharpen 3D graphics but increase GPU load.", btnRes));
         c1.addView(divisoria());
         Switch swFps = new Switch(a);
         swFps.setChecked(medidor);
