@@ -58,7 +58,7 @@ final class TelaAjustes {
 
     private int fps;
     private boolean esticar, vibrar, medidor, pulo, dynamicHud;
-    private String controles;
+    private String controles, resolucao;
     private int opacidade;
     private int lsfg, lsfgFluxo;
 
@@ -422,6 +422,7 @@ final class TelaAjustes {
         estreita = dm.widthPixels / dens < 640;
         fps = AjustesMGS2.fps(a);
         esticar = AjustesMGS2.esticar(a);
+        resolucao = AjustesMGS2.resolucao(a);
         medidor = AjustesMGS2.medidorFps(a);
         vibrar = AjustesMGS2.vibrar(a);
         pulo = AjustesMGS2.pulo(a);
@@ -584,6 +585,7 @@ final class TelaAjustes {
         AjustesMGS2.de(a).edit()
                 .putInt("fps", fps)
                 .putBoolean("esticar", esticar)
+                .putString("resolucao", resolucao)
                 .putBoolean("medidor_fps", medidor)
                 .putString("controles", controles)
                 .putBoolean("dynamic_hud", dynamicHud)
@@ -705,6 +707,16 @@ final class TelaAjustes {
         c1.addView(linha(Textos.t("Imagem"), Textos.t("16:9 mantém a proporção do jogo. Esticar ocupa a tela toda, deformando um pouco."),
                 segmentado(new String[] { "16:9", Textos.t("Esticar") }, esticar ? 1 : 0,
                         new AoEscolher() { @Override public void escolheu(int i) { esticar = i == 1; } })));
+        c1.addView(divisoria());
+        final String[] resVal = { "854x480", "1280x720", "1600x900", "1920x1080", "2560x1440", "3840x2160" };
+        final String[] resLbl = { "480p", "720p", "900p", "1080p", "1440p", "4K" };
+        int resIdx = 1;
+        for (int i = 0; i < resVal.length; i++) {
+            if (resVal[i].equals(resolucao)) { resIdx = i; break; }
+        }
+        c1.addView(linha("Resolution (16:9)", "Internal rendering resolution (854x480 to 3840x2160). 720p is default; higher values sharpen 3D graphics but increase GPU load.",
+                segmentado(resLbl, resIdx,
+                        new AoEscolher() { @Override public void escolheu(int i) { resolucao = resVal[i]; } })));
         c1.addView(divisoria());
         Switch swFps = new Switch(a);
         swFps.setChecked(medidor);

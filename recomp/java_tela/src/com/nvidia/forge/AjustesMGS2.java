@@ -29,6 +29,8 @@ public final class AjustesMGS2 {
     public static boolean pulo(Context c) { return de(c).getBoolean("pulo", true); }
     /** imagem esticada para a tela inteira (padrao: 16:9 original com faixas pretas) */
     public static boolean esticar(Context c) { return de(c).getBoolean("esticar", false); }
+    public static final String RES_PADRAO = "1280x720";
+    public static String resolucao(Context c) { return de(c).getString("resolucao", RES_PADRAO); }
     /** geracao de quadros LSFG: 0 desligada, 1 = 2x (um quadro gerado por quadro do jogo) */
     public static int lsfg(Context c) { return de(c).getInt("lsfg", 0); }
     /** medidor de FPS (jogo / tela) no canto da tela durante o jogo */
@@ -60,7 +62,8 @@ public final class AjustesMGS2 {
             String txt = "fps=" + fps(c) + "\nesticar=" + (esticar(c) ? 1 : 0)
                     + "\nlsfg=" + lsfg(c) + "\nlsfg_fluxo=" + lsfgFluxo(c)
                     + "\npulo=" + (pulo(c) ? 1 : 0)
-                    + "\ndynamic_hud=" + (dynamicHud(c) ? 1 : 0) + "\n";
+                    + "\ndynamic_hud=" + (dynamicHud(c) ? 1 : 0)
+                    + "\nresolucao=" + resolucao(c) + "\n";
             FileOutputStream o = new FileOutputStream(new File(d, "mgs2_ajustes.txt"));
             o.write(txt.getBytes("UTF-8"));
             o.close();
