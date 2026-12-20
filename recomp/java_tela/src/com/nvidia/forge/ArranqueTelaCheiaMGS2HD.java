@@ -217,13 +217,675 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
         montaMenu();
     }
 
+    // ---------------- Master Collection style launcher (MGS2: Sons of Liberty) ----------------
+    private static final int MC_TINTA = 0xFF101316;
+    private static final int MC_CYAN = 0xFF3E89A6;      // MGS2 steel-cyan accent
+    private static final int MC_CYAN_DARK = 0xFF2D6A82;
+    private final java.util.HashMap<String, Typeface> mcFontes = new java.util.HashMap<String, Typeface>();
+    private boolean mcMostrarInicio = true;
+
+    private Typeface mcFonte(String nome, Typeface fb) {
+        if (mcFontes.containsKey(nome)) return mcFontes.get(nome);
+        Typeface tf = fb;
+        try { tf = Typeface.createFromAsset(getAssets(), "fonts/" + nome); } catch (Exception ignore) { }
+        mcFontes.put(nome, tf);
+        return tf;
+    }
+
+    private android.graphics.Bitmap mcAssetBmp(String rel) {
+        try {
+            java.io.InputStream is = getAssets().open(rel);
+            android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeStream(is);
+            is.close();
+            return bm;
+        } catch (Exception e) { return null; }
+    }
+
+    /** Big faint watermark "2" behind the right header (properly measured so it never pushes buttons down). */
+    private static class NumeroFundoMGS2 extends View {
+        private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Rect r = new android.graphics.Rect();
+        NumeroFundoMGS2(Context c, Typeface tf) { super(c); p.setTypeface(tf); p.setColor(0x22000000); }
+        @Override
+        protected void onMeasure(int wSpec, int hSpec) {
+            int w = MeasureSpec.getSize(wSpec);
+            int h = MeasureSpec.getMode(hSpec) == MeasureSpec.EXACTLY ? MeasureSpec.getSize(hSpec) : 0;
+            setMeasuredDimension(w, h);
+        }
+        @Override
+        protected void onDraw(android.graphics.Canvas c) {
+            float W = getWidth(), H = getHeight();
+            if (W <= 0 || H <= 0) return;
+            p.setTextSize(H);
+            p.getTextBounds("2", 0, 1, r);
+            float alvo = Math.min(H * 0.96f, W * 0.95f * r.height() / Math.max(1, r.width()));
+            p.setTextSize(H * alvo / Math.max(1, r.height()));
+            p.getTextBounds("2", 0, 1, r);
+            float x = W - r.width() - r.left - W * 0.02f;
+            float y = (H + r.height()) * 0.5f - r.bottom;
+            c.drawText("2", x, y, p);
+        }
+    }
+
+    /** Vertical tactical logo strip for the left edge of the MGS2 launcher. */
+    private static class LogoVerticalMGS2 extends View {
+        private final android.graphics.Paint pMain = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Paint pSub = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Paint pNum = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final float d;
+        LogoVerticalMGS2(Context c, Typeface anton, Typeface fira, float dens) {
+            super(c); this.d = dens;
+            pMain.setTypeface(anton); pMain.setColor(MC_TINTA); pMain.setTextAlign(android.graphics.Paint.Align.CENTER);
+            pSub.setTypeface(fira); pSub.setColor(0xFF3E454C); pSub.setTextAlign(android.graphics.Paint.Align.CENTER);
+            pNum.setTypeface(anton); pNum.setColor(MC_CYAN); pNum.setTextAlign(android.graphics.Paint.Align.CENTER);
+        }
+        @Override
+        protected void onDraw(android.graphics.Canvas c) {
+            float W = getWidth(), H = getHeight();
+            if (W <= 0 || H <= 0) return;
+            c.drawColor(Color.WHITE);
+            c.save();
+            c.translate(W * 0.50f, H * 0.50f);
+            c.rotate(90f);
+            pSub.setTextSize(7.5f * d);
+            pSub.setLetterSpacing(0.32f);
+            c.drawText("TACTICAL ESPIONAGE ACTION", 0, -14f * d, pSub);
+            pMain.setTextSize(26f * d);
+            c.drawText("METAL GEAR SOLID", -14f * d, 11f * d, pMain);
+            pNum.setTextSize(30f * d);
+            c.drawText("2", 104f * d, 11f * d, pNum);
+            pSub.setTextSize(8.5f * d);
+            pSub.setLetterSpacing(0.35f);
+            c.drawText("SONS OF LIBERTY", 0, 26f * d, pSub);
+            c.restore();
+        }
+    }
+
+    private Button mcBotaoItem(String texto, boolean principal) {
+        final Button b = new Button(this);
+        b.setText(texto);
+        b.setAllCaps(false);
+        b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        b.setTextSize(15);
+        b.setTypeface(mcFonte("FiraSans-SemiBold.ttf", Typeface.create("sans-serif-medium", Typeface.BOLD)));
+        b.setTextColor(principal ? Color.WHITE : MC_TINTA);
+        b.setPadding(dp(16), dp(9), dp(16), dp(9));
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setStateListAnimator(null);
+
+        android.graphics.drawable.StateListDrawable st = new android.graphics.drawable.StateListDrawable();
+        android.graphics.drawable.GradientDrawable pr = new android.graphics.drawable.GradientDrawable();
+        pr.setColor(principal ? MC_CYAN_DARK : 0xFFE9F1F4);
+        pr.setStroke(dp(2), MC_TINTA);
+        android.graphics.drawable.GradientDrawable nm = new android.graphics.drawable.GradientDrawable();
+        nm.setColor(principal ? MC_CYAN : Color.WHITE);
+        nm.setStroke(dp(2), principal ? MC_CYAN : MC_TINTA);
+        st.addState(new int[] { android.R.attr.state_pressed }, pr);
+        st.addState(new int[] {}, nm);
+        b.setBackground(st);
+
+        b.setOnTouchListener(new View.OnTouchListener() {
+            @Override public boolean onTouch(View v, android.view.MotionEvent e) {
+                if (e.getAction() == android.view.MotionEvent.ACTION_DOWN)
+                    v.animate().scaleX(0.985f).scaleY(0.96f).setDuration(70).start();
+                else if (e.getAction() == android.view.MotionEvent.ACTION_UP || e.getAction() == android.view.MotionEvent.ACTION_CANCEL)
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(130).start();
+                return false;
+            }
+        });
+        return b;
+    }
+
+    private LinearLayout mcNovaTelaBranca(String titulo, String sub) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.VERTICAL);
+        r.setBackgroundColor(Color.WHITE);
+        r.setPadding(dp(26), dp(18), dp(26), dp(14));
+        TextView tv = new TextView(this);
+        tv.setText(titulo);
+        tv.setTextColor(MC_TINTA);
+        tv.setTextSize(26);
+        tv.setTypeface(mcFonte("Anton-Regular.ttf", Typeface.create("sans-serif-black", Typeface.NORMAL)));
+        r.addView(tv);
+        TextView s = new TextView(this);
+        s.setText(sub);
+        s.setTextColor(0xFF4A535C);
+        s.setTextSize(11.5f);
+        s.setTypeface(mcFonte("FiraSans-Regular.ttf", Typeface.DEFAULT));
+        s.setPadding(0, dp(2), 0, dp(8));
+        r.addView(s);
+        View sep = new View(this);
+        sep.setBackgroundColor(MC_TINTA);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        lp.bottomMargin = dp(10);
+        r.addView(sep, lp);
+        return r;
+    }
+
+    private void mcAnimaPagina(View v) {
+        v.setAlpha(0f);
+        v.setTranslationY(dp(10));
+        v.animate().alpha(1f).translationY(0f).setDuration(240).start();
+    }
+
     private void montaMenu() {
         noMenu = true;
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-        setContentView(TelaAjustes.montaLauncher(this, new TelaAjustes.AcoesWrapper() {
-            @Override public void aoJogar() { jogar(); }
-            @Override public void aoEditarHud() { abreEditor(); }
-        }));
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        LinearLayout linha = new LinearLayout(this);
+        linha.setOrientation(LinearLayout.HORIZONTAL);
+        linha.setBackgroundColor(Color.WHITE);
+
+        // ---- Left side: vertical MGS2 title strip + Shinkawa artwork
+        FrameLayout esq = new FrameLayout(this);
+        esq.setBackgroundColor(Color.WHITE);
+        linha.addView(esq, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 58f));
+
+        android.widget.ImageView arte = new android.widget.ImageView(this);
+        arte.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        android.graphics.Bitmap bm = mcAssetBmp("launcher/art1.jpg");
+        if (bm != null) arte.setImageBitmap(bm);
+        FrameLayout.LayoutParams artLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        artLp.leftMargin = dp(68);
+        esq.addView(arte, artLp);
+
+        LogoVerticalMGS2 logo = new LogoVerticalMGS2(this,
+                mcFonte("Anton-Regular.ttf", Typeface.create("sans-serif-black", Typeface.NORMAL)),
+                mcFonte("FiraSans-Regular.ttf", Typeface.DEFAULT),
+                dens);
+        esq.addView(logo, new FrameLayout.LayoutParams(dp(72), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START));
+
+        // ---- Vertical crisp divider
+        View reta = new View(this);
+        reta.setBackgroundColor(MC_TINTA);
+        linha.addView(reta, new LinearLayout.LayoutParams(dp(2), ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // ---- Right side: fits 100% with ZERO scroll
+        LinearLayout dir = new LinearLayout(this);
+        dir.setOrientation(LinearLayout.VERTICAL);
+        dir.setGravity(Gravity.CENTER_VERTICAL);
+        dir.setPadding(dp(16), dp(6), dp(22), dp(6));
+        linha.addView(dir, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 42f));
+
+        FrameLayout cabeca = new FrameLayout(this);
+        cabeca.addView(new NumeroFundoMGS2(this, mcFonte("Anton-Regular.ttf", Typeface.create("sans-serif-black", Typeface.NORMAL))),
+                new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        LinearLayout cab = new LinearLayout(this);
+        cab.setOrientation(LinearLayout.VERTICAL);
+        cabeca.addView(cab, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        dir.addView(cabeca, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView ano = new TextView(this);
+        ano.setText("2007 / 2009");
+        ano.setTextColor(MC_TINTA);
+        ano.setTextSize(34);
+        ano.setTypeface(mcFonte("Anton-Regular.ttf", Typeface.create("sans-serif-black", Typeface.NORMAL)));
+        ano.setIncludeFontPadding(false);
+        cab.addView(ano);
+
+        TextView sub = new TextView(this);
+        sub.setText("Tanker Chapter\nPlant Chapter");
+        sub.setTextColor(MC_CYAN_DARK);
+        sub.setTextSize(12.5f);
+        sub.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        cab.addView(sub);
+
+        View linhaCab = new View(this);
+        linhaCab.setBackgroundColor(MC_TINTA);
+        LinearLayout.LayoutParams lph = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        lph.topMargin = dp(4);
+        cab.addView(linhaCab, lph);
+
+        TextView resumo = new TextView(this);
+        resumo.setText("Solid Snake infiltrates a tanker hiding Metal Gear RAY, then Raiden takes command on the Big Shell to uncover the Patriots.");
+        resumo.setTextColor(0xFF2E353C);
+        resumo.setTextSize(10.5f);
+        resumo.setTypeface(mcFonte("FiraSans-Regular.ttf", Typeface.DEFAULT));
+        resumo.setLineSpacing(0f, 1.06f);
+        resumo.setPadding(0, dp(4), 0, dp(5));
+        cab.addView(resumo);
+
+        View separa = new View(this);
+        separa.setBackgroundColor(MC_TINTA);
+        LinearLayout.LayoutParams lps = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        lps.bottomMargin = dp(6);
+        dir.addView(separa, lps);
+
+        Button bPlay = mcBotaoItem("Play", true);
+        Button bSet = mcBotaoItem("Settings", false);
+        Button bMods = mcBotaoItem("Mods & Localization", false);
+        Button bSaves = mcBotaoItem("Save Files", false);
+
+        LinearLayout.LayoutParams lpi = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpi.bottomMargin = dp(4);
+        dir.addView(bPlay, lpi);
+        dir.addView(bSet, lpi);
+        dir.addView(bMods, lpi);
+        dir.addView(bSaves, lpi);
+
+        bPlay.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { jogar(); } });
+        bSet.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { abreAjustesMC(); } });
+        bMods.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { abreModsMC(); } });
+        bSaves.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { abreSavesMC(); } });
+
+        boolean pronto = ExtratorObb.pronto(this);
+        LinearLayout sit = new LinearLayout(this);
+        sit.setGravity(Gravity.CENTER_VERTICAL);
+        sit.setPadding(0, dp(3), 0, 0);
+        View ponto = new View(this);
+        android.graphics.drawable.GradientDrawable bola = new android.graphics.drawable.GradientDrawable();
+        bola.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        bola.setColor(pronto ? MC_CYAN : 0xFFD99A1E);
+        ponto.setBackground(bola);
+        LinearLayout.LayoutParams lpp = new LinearLayout.LayoutParams(dp(7), dp(7));
+        lpp.rightMargin = dp(7);
+        sit.addView(ponto, lpp);
+        TextView est = new TextView(this);
+        est.setText(pronto ? "Game data: ready" : "Game data: extract on first launch");
+        est.setTextColor(0xFF4A535C);
+        est.setTextSize(10.5f);
+        est.setTypeface(mcFonte("FiraSans-Regular.ttf", Typeface.DEFAULT));
+        sit.addView(est);
+        dir.addView(sit);
+
+        final FrameLayout raiz = new FrameLayout(this);
+        raiz.setBackgroundColor(Color.WHITE);
+        raiz.addView(linha, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        if (mcMostrarInicio) {
+            mcMostrarInicio = false;
+            reta.setAlpha(0f);
+            dir.setAlpha(0f);
+            dir.setTranslationX(dp(24));
+
+            final FrameLayout ini = new FrameLayout(this);
+            ini.setBackgroundColor(0xEEFFFFFF);
+            ini.setClickable(true);
+            ini.setFocusable(true);
+
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setGravity(Gravity.CENTER_HORIZONTAL);
+
+            TextView t1 = new TextView(this);
+            t1.setText("METAL GEAR SOLID 2");
+            t1.setTextColor(MC_TINTA);
+            t1.setTextSize(34);
+            t1.setTypeface(mcFonte("Anton-Regular.ttf", Typeface.create("sans-serif-black", Typeface.NORMAL)));
+            t1.setLetterSpacing(0.04f);
+            box.addView(t1);
+
+            TextView t2 = new TextView(this);
+            t2.setText("SONS OF LIBERTY");
+            t2.setTextColor(MC_CYAN_DARK);
+            t2.setTextSize(13);
+            t2.setTypeface(mcFonte("FiraSans-SemiBold.ttf", Typeface.DEFAULT_BOLD));
+            t2.setLetterSpacing(0.32f);
+            t2.setPadding(0, dp(2), 0, dp(22));
+            box.addView(t2);
+
+            final TextView tap = new TextView(this);
+            tap.setText("TAP TO START");
+            tap.setTextColor(Color.WHITE);
+            tap.setTextSize(13);
+            tap.setTypeface(mcFonte("FiraSans-SemiBold.ttf", Typeface.DEFAULT_BOLD));
+            tap.setLetterSpacing(0.22f);
+            tap.setPadding(dp(26), dp(9), dp(26), dp(9));
+            android.graphics.drawable.GradientDrawable tbg = new android.graphics.drawable.GradientDrawable();
+            tbg.setColor(MC_CYAN);
+            tbg.setStroke(dp(2), MC_TINTA);
+            tap.setBackground(tbg);
+            box.addView(tap);
+
+            final android.animation.ObjectAnimator pulse = android.animation.ObjectAnimator.ofFloat(tap, "alpha", 1f, 0.35f);
+            pulse.setDuration(850);
+            pulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+            pulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            pulse.start();
+
+            ini.addView(box, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+            raiz.addView(ini, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+            ini.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    pulse.cancel();
+                    ini.setClickable(false);
+                    ini.animate().alpha(0f).setDuration(260).withEndAction(new Runnable() {
+                        @Override public void run() { raiz.removeView(ini); }
+                    }).start();
+                    reta.animate().alpha(1f).setDuration(240).start();
+                    dir.animate().alpha(1f).translationX(0f).setStartDelay(80).setDuration(300).start();
+                }
+            });
+        } else {
+            dir.setAlpha(0f);
+            dir.setTranslationX(dp(18));
+            dir.animate().alpha(1f).translationX(0f).setDuration(260).start();
+        }
+
+        setContentView(raiz);
+        imersivo(getWindow().getDecorView());
+    }
+
+    private interface McIntPick { void pick(int idx); }
+    private interface McBoolPick { void pick(boolean on); }
+
+    private LinearLayout mcCriaSecao(final LinearLayout pai, String titulo) {
+        final LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(Color.WHITE);
+        bg.setStroke(dp(2), MC_TINTA);
+        wrap.setBackground(bg);
+        LinearLayout.LayoutParams lpw = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpw.bottomMargin = dp(8);
+        pai.addView(wrap, lpw);
+
+        LinearLayout hdr = new LinearLayout(this);
+        hdr.setOrientation(LinearLayout.HORIZONTAL);
+        hdr.setGravity(Gravity.CENTER_VERTICAL);
+        hdr.setPadding(dp(12), dp(9), dp(12), dp(9));
+        hdr.setBackgroundColor(0xFFF1F5F7);
+
+        final TextView sign = new TextView(this);
+        sign.setText("+");
+        sign.setTextColor(MC_CYAN);
+        sign.setTextSize(16);
+        sign.setTypeface(Typeface.DEFAULT_BOLD);
+        sign.setPadding(0, 0, dp(8), 0);
+        hdr.addView(sign);
+
+        TextView tv = new TextView(this);
+        tv.setText(titulo);
+        tv.setTextColor(MC_TINTA);
+        tv.setTextSize(13);
+        tv.setTypeface(mcFonte("Anton-Regular.ttf", Typeface.create("sans-serif-black", Typeface.NORMAL)));
+        tv.setLetterSpacing(0.05f);
+        hdr.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        wrap.addView(hdr);
+
+        final LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(12), dp(6), dp(12), dp(10));
+        body.setVisibility(View.GONE);
+        wrap.addView(body);
+
+        hdr.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                android.transition.TransitionManager.beginDelayedTransition(pai);
+                boolean abrir = body.getVisibility() != View.VISIBLE;
+                body.setVisibility(abrir ? View.VISIBLE : View.GONE);
+                sign.setText(abrir ? "\u2212" : "+");
+            }
+        });
+        return body;
+    }
+
+    private void mcAddDrop(final LinearLayout pai, String label, final String[] opts, int selIdx, final McIntPick cb) {
+        final LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams lpb = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpb.topMargin = dp(4);
+        lpb.bottomMargin = dp(4);
+        pai.addView(box, lpb);
+
+        final int[] cur = { Math.max(0, Math.min(opts.length - 1, selIdx)) };
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10), dp(8), dp(10), dp(8));
+        android.graphics.drawable.GradientDrawable rbg = new android.graphics.drawable.GradientDrawable();
+        rbg.setColor(0xFFF7FAFB);
+        rbg.setStroke(dp(1), 0xFFB8C4CA);
+        row.setBackground(rbg);
+
+        TextView lb = new TextView(this);
+        lb.setText(label);
+        lb.setTextColor(MC_TINTA);
+        lb.setTextSize(12);
+        lb.setTypeface(mcFonte("FiraSans-SemiBold.ttf", Typeface.DEFAULT_BOLD));
+        row.addView(lb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        final TextView val = new TextView(this);
+        val.setText(opts[cur[0]] + "  \u25BE");
+        val.setTextColor(MC_CYAN_DARK);
+        val.setTextSize(12);
+        val.setTypeface(Typeface.DEFAULT_BOLD);
+        row.addView(val);
+        box.addView(row);
+
+        final LinearLayout menu = new LinearLayout(this);
+        menu.setOrientation(LinearLayout.VERTICAL);
+        menu.setVisibility(View.GONE);
+        android.graphics.drawable.GradientDrawable mbg = new android.graphics.drawable.GradientDrawable();
+        mbg.setColor(Color.WHITE);
+        mbg.setStroke(dp(1), MC_TINTA);
+        menu.setBackground(mbg);
+        box.addView(menu);
+
+        final TextView[] items = new TextView[opts.length];
+        for (int i = 0; i < opts.length; i++) {
+            final int idx = i;
+            TextView it = new TextView(this);
+            it.setText(opts[i]);
+            it.setTextSize(12);
+            it.setPadding(dp(12), dp(8), dp(12), dp(8));
+            it.setTextColor(idx == cur[0] ? Color.WHITE : MC_TINTA);
+            it.setBackgroundColor(idx == cur[0] ? MC_CYAN : Color.WHITE);
+            it.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    cur[0] = idx;
+                    val.setText(opts[idx] + "  \u25BE");
+                    for (int j = 0; j < items.length; j++) {
+                        boolean ativo = (j == idx);
+                        items[j].setTextColor(ativo ? Color.WHITE : MC_TINTA);
+                        items[j].setBackgroundColor(ativo ? MC_CYAN : Color.WHITE);
+                    }
+                    android.transition.TransitionManager.beginDelayedTransition(pai);
+                    menu.setVisibility(View.GONE);
+                    cb.pick(idx);
+                }
+            });
+            items[i] = it;
+            menu.addView(it);
+        }
+
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                android.transition.TransitionManager.beginDelayedTransition(pai);
+                boolean abrir = menu.getVisibility() != View.VISIBLE;
+                menu.setVisibility(abrir ? View.VISIBLE : View.GONE);
+                val.setText(opts[cur[0]] + (abrir ? "  \u25B4" : "  \u25BE"));
+            }
+        });
+    }
+
+    private void mcAddToggle(LinearLayout pai, String label, boolean inicial, final McBoolPick cb) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(4), dp(5), dp(4), dp(5));
+
+        TextView lb = new TextView(this);
+        lb.setText(label);
+        lb.setTextColor(MC_TINTA);
+        lb.setTextSize(12);
+        lb.setTypeface(mcFonte("FiraSans-Regular.ttf", Typeface.DEFAULT));
+        row.addView(lb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        android.widget.Switch sw = new android.widget.Switch(this);
+        sw.setChecked(inicial);
+        sw.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(android.widget.CompoundButton b, boolean on) { cb.pick(on); }
+        });
+        row.addView(sw);
+        pai.addView(row);
+    }
+
+    private void abreAjustesMC() {
+        noMenu = false;
+        final ArranqueTelaCheiaMGS2HD self = this;
+        LinearLayout tela = mcNovaTelaBranca("SETTINGS", "VIDEO \u2022 CONTROLS \u2022 LSFG");
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.setFillViewport(true);
+        sv.setVerticalScrollBarEnabled(false);
+        final LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(r, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        tela.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        LinearLayout secVid = mcCriaSecao(r, "VIDEO");
+        final String[] resVals = { "640x360", "960x540", "1280x720", "1600x900", "1920x1080" };
+        String resCur = AjustesMGS2.resolucao(self); int resIdx = 2;
+        for (int i = 0; i < resVals.length; i++) if (resVals[i].equals(resCur)) resIdx = i;
+        mcAddDrop(secVid, "Resolution", resVals, resIdx, new McIntPick() {
+            @Override public void pick(int i) { AjustesMGS2.de(self).edit().putString("resolucao", resVals[i]).apply(); AjustesMGS2.gravaNativo(self); }
+        });
+
+        final int[] fpsVals = { 30, 60, 0 };
+        final String[] fpsLbls = { "30 FPS", "60 FPS", "Unlimited" };
+        int fpsCur = AjustesMGS2.fps(self), fpsIdx = 1;
+        for (int i = 0; i < fpsVals.length; i++) if (fpsVals[i] == fpsCur) fpsIdx = i;
+        mcAddDrop(secVid, "FPS Limit", fpsLbls, fpsIdx, new McIntPick() {
+            @Override public void pick(int i) { AjustesMGS2.de(self).edit().putInt("fps", fpsVals[i]).apply(); AjustesMGS2.gravaNativo(self); }
+        });
+
+        final String[] smLbls = { "16:9", "Stretch" };
+        mcAddDrop(secVid, "Screen Mode", smLbls, AjustesMGS2.esticar(self) ? 1 : 0, new McIntPick() {
+            @Override public void pick(int i) { AjustesMGS2.de(self).edit().putBoolean("esticar", i == 1).apply(); AjustesMGS2.gravaNativo(self); }
+        });
+
+        mcAddToggle(secVid, "Constant Speed", AjustesMGS2.pulo(self), new McBoolPick() {
+            @Override public void pick(boolean on) { AjustesMGS2.de(self).edit().putBoolean("pulo", on).apply(); AjustesMGS2.gravaNativo(self); }
+        });
+        mcAddToggle(secVid, "FPS Counter", AjustesMGS2.medidorFps(self), new McBoolPick() {
+            @Override public void pick(boolean on) { AjustesMGS2.de(self).edit().putBoolean("medidor_fps", on).apply(); }
+        });
+
+        LinearLayout secCtl = mcCriaSecao(r, "ON-SCREEN CONTROLS");
+        final String[] visVals = { AjustesMGS2.CONTROLES_AUTO, AjustesMGS2.CONTROLES_SEMPRE, AjustesMGS2.CONTROLES_NUNCA };
+        final String[] visLbls = { "Auto", "Always", "Never" };
+        String visCur = AjustesMGS2.controles(self); int visIdx = 0;
+        for (int i = 0; i < visVals.length; i++) if (visVals[i].equals(visCur)) visIdx = i;
+        mcAddDrop(secCtl, "Visibility", visLbls, visIdx, new McIntPick() {
+            @Override public void pick(int i) { AjustesMGS2.de(self).edit().putString("controles", visVals[i]).apply(); }
+        });
+        mcAddToggle(secCtl, "Dynamic HUD", AjustesMGS2.dynamicHud(self), new McBoolPick() {
+            @Override public void pick(boolean on) { AjustesMGS2.de(self).edit().putBoolean("dynamic_hud", on).apply(); AjustesMGS2.gravaNativo(self); }
+        });
+        mcAddToggle(secCtl, "Vibration", AjustesMGS2.vibrar(self), new McBoolPick() {
+            @Override public void pick(boolean on) { AjustesMGS2.de(self).edit().putBoolean("vibrar", on).apply(); }
+        });
+        Button bEd = mcBotaoItem("Edit Layout", true);
+        LinearLayout.LayoutParams lpe = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpe.topMargin = dp(6);
+        bEd.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { abreEditor(); } });
+        secCtl.addView(bEd, lpe);
+
+        LinearLayout secLsfg = mcCriaSecao(r, "LSFG");
+        mcAddDrop(secLsfg, "Frame Generation", new String[] { "Off", "2x" }, AjustesMGS2.lsfg(self) > 0 ? 1 : 0, new McIntPick() {
+            @Override public void pick(int i) { AjustesMGS2.de(self).edit().putInt("lsfg", i).apply(); AjustesMGS2.gravaNativo(self); }
+        });
+        final int[] flVals = { 100, 75, 50 };
+        int flCur = AjustesMGS2.lsfgFluxo(self), flIdx = 0;
+        for (int i = 0; i < flVals.length; i++) if (flVals[i] == flCur) flIdx = i;
+        mcAddDrop(secLsfg, "Flow Scale", new String[] { "100%", "75%", "50%" }, flIdx, new McIntPick() {
+            @Override public void pick(int i) { AjustesMGS2.de(self).edit().putInt("lsfg_fluxo", flVals[i]).apply(); AjustesMGS2.gravaNativo(self); }
+        });
+        TextView dllInfo = new TextView(this);
+        dllInfo.setText(AjustesMGS2.temDll(self) ? "Lossless.dll: Ready" : "Lossless.dll: Not imported");
+        dllInfo.setTextColor(AjustesMGS2.temDll(self) ? MC_CYAN_DARK : 0xFF6A737C);
+        dllInfo.setTextSize(11);
+        dllInfo.setPadding(dp(4), dp(6), dp(4), dp(6));
+        secLsfg.addView(dllInfo);
+        Button bDll = mcBotaoItem("Import Lossless.dll", false);
+        bDll.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                try {
+                    Intent it = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    it.addCategory(Intent.CATEGORY_OPENABLE);
+                    it.setType("*/*");
+                    startActivityForResult(it, TelaAjustes.PEDIDO_DLL);
+                } catch (Exception ignore) { }
+            }
+        });
+        secLsfg.addView(bDll);
+
+        Button back = mcBotaoItem("Back", true);
+        LinearLayout.LayoutParams lpb = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpb.topMargin = dp(8);
+        back.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { montaMenu(); } });
+        tela.addView(back, lpb);
+        mcAnimaPagina(tela);
+        setContentView(tela);
+        imersivo(getWindow().getDecorView());
+    }
+
+    private void abreModsMC() {
+        noMenu = false;
+        LinearLayout r = mcNovaTelaBranca("MODS & LOCALIZATION", "Import Arabic localization packs or supported ZIP patches.");
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = dp(8);
+        Button bImp = mcBotaoItem("Import Patch / Localization ZIP", false);
+        bImp.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                try {
+                    Intent it = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    it.addCategory(Intent.CATEGORY_OPENABLE);
+                    it.setType("*/*");
+                    startActivityForResult(it, TelaAjustes.PEDIDO_IMPORT_PATCH);
+                } catch (Exception ignore) { }
+            }
+        });
+        r.addView(bImp, lp);
+        r.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+        Button back = mcBotaoItem("Back", true);
+        back.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { montaMenu(); } });
+        r.addView(back);
+        mcAnimaPagina(r);
+        setContentView(r);
+        imersivo(getWindow().getDecorView());
+    }
+
+    private void abreSavesMC() {
+        noMenu = false;
+        LinearLayout r = mcNovaTelaBranca("SAVE FILES", "Import or export your MGS2 save data.");
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = dp(8);
+        Button bi = mcBotaoItem("Import Save", false);
+        Button be = mcBotaoItem("Export Save", false);
+        r.addView(bi, lp);
+        r.addView(be, lp);
+        bi.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                try {
+                    Intent it = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    it.addCategory(Intent.CATEGORY_OPENABLE);
+                    it.setType("*/*");
+                    startActivityForResult(it, TelaAjustes.PEDIDO_IMPORT_SAVE);
+                } catch (Exception ignore) { }
+            }
+        });
+        be.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                try {
+                    Intent it = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    it.addCategory(Intent.CATEGORY_OPENABLE);
+                    it.setType("application/zip");
+                    it.putExtra(Intent.EXTRA_TITLE, "mgs2_saves_backup.zip");
+                    startActivityForResult(it, TelaAjustes.PEDIDO_EXPORT_SAVE);
+                } catch (Exception ignore) { }
+            }
+        });
+        r.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+        Button back = mcBotaoItem("Back", true);
+        back.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { montaMenu(); } });
+        r.addView(back);
+        mcAnimaPagina(r);
+        setContentView(r);
         imersivo(getWindow().getDecorView());
     }
 
