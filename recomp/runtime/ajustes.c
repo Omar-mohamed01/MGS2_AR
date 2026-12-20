@@ -108,3 +108,27 @@ void aj_ritmo(void) {
     prox.tv_sec = (time_t)(p / 1000000000LL); prox.tv_nsec = (long)(p % 1000000000LL);
 }
 #endif
+
+/* ---- Ultrawide: aspect ratio real para o struct de exibicao do jogo -------- */
+#include <EGL/egl.h>
+#include <stdint.h>
+#include <string.h>
+uint32_t mgs2_uw_aspect(uint32_t orig) {
+    if (!aj_int("ultrawide", 0)) return orig;
+    EGLDisplay dp = eglGetCurrentDisplay();
+    EGLSurface sf = eglGetCurrentSurface(EGL_DRAW);
+    EGLint sw = aj_int("display_w", 0), sh = aj_int("display_h", 0);
+    if ((sw <= 0 || sh <= 0) && dp != EGL_NO_DISPLAY && sf != EGL_NO_SURFACE) {
+        eglQuerySurface(dp, sf, EGL_WIDTH, &sw);
+        eglQuerySurface(dp, sf, EGL_HEIGHT, &sh);
+    }
+    if (sw < sh) { EGLint t = sw; sw = sh; sh = t; }
+    if (sw <= 0 || sh <= 0) return orig;
+    float aspect = (float)sw / (float)sh;
+    if (aspect <= 1.80f) return orig;
+    uint32_t bits;
+    memcpy(&bits, &aspect, 4);
+    static int logged;
+    if (!logged) { logged = 1; rt_log("ultrawide aspect patch: %dx%d -> %.4f (0x%08x)", sw, sh, aspect, bits); }
+    return bits;
+}

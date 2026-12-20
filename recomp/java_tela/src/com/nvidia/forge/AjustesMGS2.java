@@ -29,6 +29,10 @@ public final class AjustesMGS2 {
     public static boolean pulo(Context c) { return de(c).getBoolean("pulo", true); }
     /** imagem esticada para a tela inteira (padrao: 16:9 original com faixas pretas) */
     public static boolean esticar(Context c) { return de(c).getBoolean("esticar", false); }
+    public static boolean ultrawide(Context c) { return de(c).getBoolean("ultrawide", false); }
+    public static void setUltrawide(Context c, boolean v) { de(c).edit().putBoolean("ultrawide", v).apply(); }
+    public static boolean crt(Context c) { return de(c).getBoolean("crt", false); }
+    public static void setCrt(Context c, boolean v) { de(c).edit().putBoolean("crt", v).apply(); }
     public static final String RES_PADRAO = "1280x720";
     public static String resolucao(Context c) { return de(c).getString("resolucao", RES_PADRAO); }
     /** geracao de quadros LSFG: 0 desligada, 1 = 2x (um quadro gerado por quadro do jogo) */
@@ -59,10 +63,16 @@ public final class AjustesMGS2 {
         try {
             File d = c.getExternalFilesDir(null);
             if (d == null) return;
-            String txt = "fps=" + fps(c) + "\nesticar=" + (esticar(c) ? 1 : 0)
+            android.util.DisplayMetrics dm = c.getResources().getDisplayMetrics();
+            int dw = Math.max(dm.widthPixels, dm.heightPixels);
+            int dh = Math.min(dm.widthPixels, dm.heightPixels);
+            String txt = "fps=" + fps(c) + "\nesticar=" + ((esticar(c) || ultrawide(c)) ? 1 : 0)
+                    + "\nultrawide=" + (ultrawide(c) ? 1 : 0)
+                    + "\ndisplay_w=" + dw + "\ndisplay_h=" + dh
                     + "\nlsfg=" + lsfg(c) + "\nlsfg_fluxo=" + lsfgFluxo(c)
                     + "\npulo=" + (pulo(c) ? 1 : 0)
                     + "\ndynamic_hud=" + (dynamicHud(c) ? 1 : 0)
+                    + "\ncrt=" + (crt(c) ? 1 : 0)
                     + "\nresolucao=" + resolucao(c) + "\n";
             FileOutputStream o = new FileOutputStream(new File(d, "mgs2_ajustes.txt"));
             o.write(txt.getBytes("UTF-8"));

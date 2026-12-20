@@ -753,9 +753,16 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
             @Override public void pick(int i) { AjustesMGS2.de(self).edit().putInt("fps", fpsVals[i]).apply(); AjustesMGS2.gravaNativo(self); }
         });
 
-        final String[] smLbls = { "16:9", "Stretch" };
-        mcAddDrop(secVid, "Screen Mode", smLbls, AjustesMGS2.esticar(self) ? 1 : 0, new McIntPick() {
-            @Override public void pick(int i) { AjustesMGS2.de(self).edit().putBoolean("esticar", i == 1).apply(); AjustesMGS2.gravaNativo(self); }
+        final String[] smLbls = { "16:9", "Stretch", "Ultrawide" };
+        int smIdx = AjustesMGS2.ultrawide(self) ? 2 : (AjustesMGS2.esticar(self) ? 1 : 0);
+        mcAddDrop(secVid, "Screen Mode", smLbls, smIdx, new McIntPick() {
+            @Override public void pick(int i) {
+                AjustesMGS2.de(self).edit()
+                    .putBoolean("esticar", i >= 1)
+                    .putBoolean("ultrawide", i == 2)
+                    .apply();
+                AjustesMGS2.gravaNativo(self);
+            }
         });
 
         mcAddToggle(secVid, "Constant Speed", AjustesMGS2.pulo(self), new McBoolPick() {
@@ -763,6 +770,9 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
         });
         mcAddToggle(secVid, "FPS Counter", AjustesMGS2.medidorFps(self), new McBoolPick() {
             @Override public void pick(boolean on) { AjustesMGS2.de(self).edit().putBoolean("medidor_fps", on).apply(); }
+        });
+        mcAddToggle(secVid, "CRT Filter", AjustesMGS2.crt(self), new McBoolPick() {
+            @Override public void pick(boolean on) { AjustesMGS2.setCrt(self, on); AjustesMGS2.gravaNativo(self); }
         });
 
         LinearLayout secCtl = mcCriaSecao(r, "ON-SCREEN CONTROLS");
