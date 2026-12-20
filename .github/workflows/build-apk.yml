@@ -1,0 +1,140 @@
+name: Build MGS2 ARM64 APK
+
+# PRIVATE REPOS ONLY. The build reads your own SHIELD base.apk and outputs game code.
+on:
+  workflow_dispatch:
+    inputs:
+      flavor:
+        description: GPU flavor to build
+        type: choice
+        options: [adreno, mali, both]
+        default: adreno
+      game_release_tag:
+        description: Tag of a private release holding base.apk (ignored if GAME_APK_URL secret is set)
+        default: game-files
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      FLAVOR: ${{ inputs.flavor }}
+    steps:
+      - name: Refuse to run in a public repository
+        if: ${{ !github.event.repository.private }}
+        run: |
+          echo "::error::This repository is public. Make it private before building."
+          exit 1
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python deps
+        run: |
+          if [ -f tools/requirements.txt ]; then pip install -r tools/requirements.txt; else pip install capstone pyelftools; fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Fetch base.apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GAME_APK_URL: ${{ secrets.GAME_APK_URL }}
+          TAG: ${{ inputs.game_release_tag }}
+        run: |
+          mkdir -p jogo
+          if [ -n "$GAME_APK_URL" ]; then
+            echo "::add-mask::$GAME_APK_URL"
+            curl -fsSL --retry 3 -o jogo/base.apk "$GAME_APK_URL"
+          else
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern base.apk --dir jogo --clobber
+          fi
+          ls -l jogo/base.apk
+
+      - name: Android NDK r27+
+        run: |
+          rev() { sed -n 's/^Pkg.Revision *= *\([0-9]*\).*/\1/p' "$1/source.properties" 2>/dev/null; }
+          NDK="${ANDROID_NDK_HOME:-}"
+          if [ -z "$NDK" ] || [ "$(rev "$NDK")" -lt 27 ] 2>/dev/null; then
+            echo "Installing NDK 27 via sdkmanager"
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.2.12479018" >/dev/null
+            NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          fi
+          echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+
+      - name: Extract ARM32 libs
+        run: python recomp/preparar.py
+
+      - name: Restore recompiled C cache
+        id: cache-recomp
+        uses: actions/cache/restore@v4
+        with:
+          path: recomp/saida
+          key: mgs2-recomp-v1-${{ hashFiles('recomp/recompilar.py', 'recomp/preparar.py', 'recomp/caminhos.py') }}
+
+      - name: Recompile ARM32 -> C
+        if: steps.cache-recomp.outputs.cache-hit != 'true'
+        run: python recomp/recompilar.py
+
+      - name: Save recompiled C cache
+        if: steps.cache-recomp.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: recomp/saida
+          key: mgs2-recomp-v1-${{ hashFiles('recomp/recompilar.py', 'recomp/preparar.py', 'recomp/caminhos.py') }}
+
+      - name: Scan & patch ultrawide aspect constants (0x3fe30000u)
+        run: |
+          python3 - << 'PY'
+          import glob, re
+          pat = re.compile(r'\b(r\d+)\s*=\s*\(\1\s*&\s*0xffffu\)\s*\|\s*0x3fe30000u;')
+          hits = 0
+          for path in sorted(glob.glob("recomp/saida/f_jogo_*.c")):
+              txt = open(path, "r", encoding="utf-8").read()
+              if "0x3fe30000u" not in txt:
+                  continue
+              def repl(m):
+                  r = m.group(1)
+                  return f"extern uint32_t mgs2_uw_aspect(uint32_t); {r} = mgs2_uw_aspect(({r} & 0xffffu) | 0x3fe30000u);"
+              new_txt, n = pat.subn(repl, txt)
+              if n:
+                  open(path, "w", encoding="utf-8").write(new_txt)
+                  print(f"{path}: patched {n} hit(s)")
+                  hits += n
+              else:
+                  print(f"{path}: has 0x3fe30000u (non-standard pattern)")
+          print(f"Total ultrawide patches: {hits}")
+          PY
+
+      - name: Regenerate JNI wrappers
+        run: python recomp/gerar_jni.py
+
+      - name: Build native + package APK
+        run: |
+          if [ "$FLAVOR" = "adreno" ] || [ "$FLAVOR" = "both" ]; then
+            python recomp/construir_android.py
+            python recomp/empacotar.py
+          fi
+          if [ "$FLAVOR" = "mali" ] || [ "$FLAVOR" = "both" ]; then
+            MGS2_MALI=1 python recomp/construir_android.py
+            python recomp/empacotar.py
+          fi
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mgs2-apk-${{ inputs.flavor }}
+          path: "**/*.apk"
+          if-no-files-found: warn
