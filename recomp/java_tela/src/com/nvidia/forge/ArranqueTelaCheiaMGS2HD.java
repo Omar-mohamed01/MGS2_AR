@@ -852,13 +852,15 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
 
     private void abreSavesMC() {
         noMenu = false;
-        LinearLayout r = mcNovaTelaBranca("SAVE FILES", "Import or export your MGS2 save data.");
+        LinearLayout r = mcNovaTelaBranca("SAVE FILES", "Import, export or manage your MGS2 save slots.");
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(8);
         Button bi = mcBotaoItem("Import Save", false);
         Button be = mcBotaoItem("Export Save", false);
+        Button bm = mcBotaoItem("Manage Save", false);
         r.addView(bi, lp);
         r.addView(be, lp);
+        r.addView(bm, lp);
         bi.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 try {
@@ -880,6 +882,9 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
                 } catch (Exception ignore) { }
             }
         });
+        bm.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { mcAbreGerenciadorSaves(); }
+        });
         r.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
         Button back = mcBotaoItem("Back", true);
         back.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { montaMenu(); } });
@@ -887,6 +892,177 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
         mcAnimaPagina(r);
         setContentView(r);
         imersivo(getWindow().getDecorView());
+    }
+
+    private java.io.File mcPastaSavesRoot() {
+        java.io.File files = getExternalFilesDir(null);
+        if (files == null) return null;
+        java.io.File[] cands = new java.io.File[] {
+            new java.io.File(files, "savedata/MGS2_SAVEDATA"),
+            new java.io.File(files, "_bp/savedata/MGS2_SAVEDATA"),
+            new java.io.File(files, "savedata"),
+            new java.io.File(files, "_bp/savedata")
+        };
+        for (java.io.File c : cands) {
+            if (c.isDirectory()) return c;
+        }
+        return cands[0];
+    }
+
+    private long mcTamanhoPasta(java.io.File f) {
+        if (f == null || !f.exists()) return 0;
+        if (f.isFile()) return f.length();
+        long sum = 0;
+        java.io.File[] list = f.listFiles();
+        if (list != null) for (java.io.File c : list) sum += mcTamanhoPasta(c);
+        return sum;
+    }
+
+    private boolean mcApagaRec(java.io.File f) {
+        if (f == null || !f.exists()) return true;
+        if (f.isDirectory()) {
+            java.io.File[] list = f.listFiles();
+            if (list != null) for (java.io.File c : list) mcApagaRec(c);
+        }
+        return f.delete();
+    }
+
+    private void mcAbreGerenciadorSaves() {
+        final java.io.File root = mcPastaSavesRoot();
+        if (root == null || !root.exists()) {
+            new android.app.AlertDialog.Builder(this)
+                .setTitle("Manage Save")
+                .setMessage("No save folder found yet.")
+                .setPositiveButton("OK", null).show();
+            return;
+        }
+        java.io.File[] all = root.listFiles();
+        final java.util.List<java.io.File> slots = new java.util.ArrayList<java.io.File>();
+        if (all != null) {
+            for (java.io.File f : all) {
+                String n = f.getName();
+                if (f.isDirectory() && (n.startsWith("BESLES") || n.startsWith("BLUS") || n.startsWith("BLES"))) {
+                    slots.add(f);
+                }
+            }
+        }
+        java.util.Collections.sort(slots, new java.util.Comparator<java.io.File>() {
+            @Override public int compare(java.io.File a, java.io.File b) { return a.getName().compareTo(b.getName()); }
+        });
+        if (slots.isEmpty()) {
+            new android.app.AlertDialog.Builder(this)
+                .setTitle("Manage Save (0)")
+                .setMessage("No save slots found.")
+                .setPositiveButton("OK", null).show();
+            return;
+        }
+        String[] labels = new String[slots.size()];
+        for (int i = 0; i < slots.size(); i++) {
+            java.io.File f = slots.get(i);
+            long kb = Math.max(1, mcTamanhoPasta(f) / 1024);
+            labels[i] = f.getName() + " (" + kb + " KB)";
+        }
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Manage Save (" + slots.size() + ")")
+            .setItems(labels, new android.content.DialogInterface.OnClickListener() {
+                @Override public void onClick(android.content.DialogInterface d, int which) {
+                    final java.io.File target = slots.get(which);
+                    new android.app.AlertDialog.Builder(ArranqueTelaCheiaMGS2HD.this)
+                        .setTitle("Delete Save Slot?")
+                        .setMessage("Delete " + target.getName() + " permanently?")
+                        .setPositiveButton("Delete", new android.content.DialogInterface.OnClickListener() {
+                            @Override public void onClick(android.content.DialogInterface d2, int w2) {
+                                boolean ok = mcApagaRec(target);
+                                android.widget.Toast.makeText(ArranqueTelaCheiaMGS2HD.this,
+                                    ok ? "Deleted " + target.getName() : "Failed to delete",
+                                    android.widget.Toast.LENGTH_SHORT).show();
+                            }
+                        })
+                        .setNegativeButton("Cancel", null).show();
+                }
+            })
+            .setNegativeButton("Close", null).show();
+    }
+
+    private void mcPatchBytes(byte[] data, byte[] find, byte[] repl) {
+        if (find.length == 0 || find.length != repl.length || data.length < find.length) return;
+        for (int i = 0; i <= data.length - find.length; i++) {
+            boolean match = true;
+            for (int j = 0; j < find.length; j++) {
+                if (data[i + j] != find[j]) { match = false; break; }
+            }
+            if (match) {
+                System.arraycopy(repl, 0, data, i, repl.length);
+                i += find.length - 1;
+            }
+        }
+    }
+
+    private void mcImportaSaveNovoSlot(android.net.Uri uri) {
+        java.io.File root = mcPastaSavesRoot();
+        if (root == null) return;
+        if (!root.exists()) root.mkdirs();
+        try (java.io.InputStream is = getContentResolver().openInputStream(uri);
+             java.util.zip.ZipInputStream zis = new java.util.zip.ZipInputStream(is)) {
+            java.util.zip.ZipEntry ze;
+            java.util.Map<String, String> slotMap = new java.util.HashMap<String, String>();
+            byte[] buf = new byte[8192];
+            int count = 0;
+            while ((ze = zis.getNextEntry()) != null) {
+                if (ze.isDirectory()) { zis.closeEntry(); continue; }
+                String name = ze.getName().replace('\\', '/');
+                while (name.startsWith("/")) name = name.substring(1);
+                int idxMgs2 = name.indexOf("MGS2_SAVEDATA/");
+                if (idxMgs2 >= 0) name = name.substring(idxMgs2 + "MGS2_SAVEDATA/".length());
+                int slash = name.indexOf('/');
+                if (slash <= 0) { zis.closeEntry(); continue; }
+                String origSlot = name.substring(0, slash);
+                String rel = name.substring(slash + 1);
+                if (rel.isEmpty() || rel.contains("..")) { zis.closeEntry(); continue; }
+
+                String newSlot = slotMap.get(origSlot);
+                if (newSlot == null) {
+                    if (origSlot.length() >= 4 && origSlot.charAt(origSlot.length() - 4) == 'G') {
+                        String prefix = origSlot.substring(0, origSlot.length() - 3);
+                        for (int n = 0; n <= 999; n++) {
+                            String cand = String.format(java.util.Locale.US, "%s%03d", prefix, n);
+                            if (!new java.io.File(root, cand).exists()) { newSlot = cand; break; }
+                        }
+                    }
+                    if (newSlot == null) newSlot = origSlot;
+                    slotMap.put(origSlot, newSlot);
+                }
+
+                java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+                int r;
+                while ((r = zis.read(buf)) > 0) baos.write(buf, 0, r);
+                byte[] data = baos.toByteArray();
+
+                String outRel = rel;
+                if (rel.equals(origSlot) && !newSlot.equals(origSlot)) {
+                    outRel = newSlot;
+                    mcPatchBytes(data, origSlot.getBytes("US-ASCII"), newSlot.getBytes("US-ASCII"));
+                }
+
+                java.io.File out = new java.io.File(new java.io.File(root, newSlot), outRel);
+                java.io.File parent = out.getParentFile();
+                if (parent != null && !parent.exists()) parent.mkdirs();
+                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(out)) {
+                    fos.write(data);
+                }
+                out.setReadable(true, false);
+                out.setWritable(true, false);
+                count++;
+                zis.closeEntry();
+            }
+            if (count == 0) {
+                android.widget.Toast.makeText(this, "No slot folder found in ZIP.", android.widget.Toast.LENGTH_LONG).show();
+            } else {
+                android.widget.Toast.makeText(this, "Imported " + count + " file(s) to " + slotMap.values(), android.widget.Toast.LENGTH_LONG).show();
+            }
+        } catch (Exception e) {
+            android.widget.Toast.makeText(this, "Import failed: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
+        }
     }
 
     private String pastaQueFalta() {
@@ -1011,7 +1187,20 @@ public class ArranqueTelaCheiaMGS2HD extends Activity {
             } else if (pedido == TelaAjustes.PEDIDO_EXPORT_SAVE) {
                 TelaAjustes.exportaSave(this, dados.getData());
             } else if (pedido == TelaAjustes.PEDIDO_IMPORT_SAVE) {
-                TelaAjustes.importaSave(this, dados.getData());
+                final android.net.Uri uSave = dados.getData();
+                new android.app.AlertDialog.Builder(this)
+                    .setTitle("Import Save")
+                    .setMessage("Choose how to import this save backup:")
+                    .setPositiveButton("Next free slot", new android.content.DialogInterface.OnClickListener() {
+                        @Override public void onClick(android.content.DialogInterface d, int w) {
+                            mcImportaSaveNovoSlot(uSave);
+                        }
+                    })
+                    .setNegativeButton("Overwrite original", new android.content.DialogInterface.OnClickListener() {
+                        @Override public void onClick(android.content.DialogInterface d, int w) {
+                            TelaAjustes.importaSave(ArranqueTelaCheiaMGS2HD.this, uSave);
+                        }
+                    }).show();
             } else if (pedido == TelaAjustes.PEDIDO_IMPORT_PATCH) {
                 TelaAjustes.importaPatch(this, dados.getData());
             }
